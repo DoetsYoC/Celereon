@@ -4,3 +4,7 @@ config/config.php
 # tijdelijke bestanden
 tmp_*
 C:Temp*
+*Temp*.json
+
+# referentiedocumenten
+*.pdf

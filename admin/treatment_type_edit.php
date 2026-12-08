@@ -67,14 +67,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'update_group') {
-        $gid    = (int) ($_POST['group_id'] ?? 0);
-        $nameDe = sanitizeString($_POST['gname_de'] ?? '', 100);
-        $nameNl = sanitizeString($_POST['gname_nl'] ?? '', 100);
-        $nameEn = sanitizeString($_POST['gname_en'] ?? '', 100);
-        $sort   = (int) ($_POST['gsort'] ?? 0);
+        $gid       = (int) ($_POST['group_id'] ?? 0);
+        $nameDe    = sanitizeString($_POST['gname_de'] ?? '', 100);
+        $nameNl    = sanitizeString($_POST['gname_nl'] ?? '', 100);
+        $nameEn    = sanitizeString($_POST['gname_en'] ?? '', 100);
+        $sort      = (int) ($_POST['gsort'] ?? 0);
+        $isSeg     = isset($_POST['gis_segment']) ? 1 : 0;
+        $segLblDe  = sanitizeString($_POST['gseg_label_de'] ?? '', 120) ?: null;
+        $segLblNl  = sanitizeString($_POST['gseg_label_nl'] ?? '', 120) ?: null;
+        $segLblEn  = sanitizeString($_POST['gseg_label_en'] ?? '', 120) ?: null;
         if ($gid > 0 && $nameDe) {
-            $db->prepare("UPDATE treatment_groups SET name_de=?, name_nl=?, name_en=?, sort_order=? WHERE id=? AND treatment_type_id=?")
-               ->execute([$nameDe, $nameNl ?: $nameDe, $nameEn ?: $nameDe, $sort, $gid, $typeId]);
+            $db->prepare("UPDATE treatment_groups SET name_de=?, name_nl=?, name_en=?, sort_order=?, is_segment=?, segment_label_de=?, segment_label_nl=?, segment_label_en=? WHERE id=? AND treatment_type_id=?")
+               ->execute([$nameDe, $nameNl ?: $nameDe, $nameEn ?: $nameDe, $sort, $isSeg, $segLblDe, $segLblNl, $segLblEn, $gid, $typeId]);
             $success = __('tt_group_updated');
         }
     }
@@ -201,7 +205,7 @@ include __DIR__ . '/_layout.php';
           <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
           <input type="hidden" name="action" value="update_group">
           <input type="hidden" name="group_id" value="<?= $g['id'] ?>">
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto auto;gap:.75rem;align-items:end">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto auto;gap:.75rem;align-items:end;margin-bottom:.75rem">
             <div class="form-group" style="margin:0">
               <label style="font-size:.75rem"><?= __('tt_group_name_de') ?></label>
               <input type="text" name="gname_de" value="<?= htmlspecialchars($g['name_de']) ?>" required>
@@ -218,8 +222,29 @@ include __DIR__ . '/_layout.php';
               <label style="font-size:.75rem"><?= __('tt_sort_order') ?></label>
               <input type="number" name="gsort" value="<?= $g['sort_order'] ?>" min="0" max="999">
             </div>
-            <div style="display:flex;gap:.4rem">
+            <div style="display:flex;gap:.4rem;align-items:flex-end">
               <button class="btn btn-primary btn-sm"><?= __('save') ?></button>
+            </div>
+          </div>
+          <div style="border-top:1px solid var(--gray-3);padding-top:.75rem;display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:.75rem;align-items:start">
+            <div class="form-group" style="margin:0;padding-top:1.6rem">
+              <label style="display:flex;align-items:center;gap:.4rem;font-weight:400;font-size:.8rem;cursor:pointer;white-space:nowrap">
+                <input type="checkbox" name="gis_segment" value="1" <?= $g['is_segment'] ? 'checked' : '' ?>
+                       onchange="toggleSegLabels(this, '<?= $g['id'] ?>')">
+                <?= __('tt_group_is_segment') ?>
+              </label>
+            </div>
+            <div class="form-group" style="margin:0" id="seg_lbl_de_<?= $g['id'] ?>" <?= $g['is_segment'] ? '' : 'style="display:none"' ?>>
+              <label style="font-size:.75rem"><?= __('tt_group_seg_label_de') ?></label>
+              <input type="text" name="gseg_label_de" value="<?= htmlspecialchars($g['segment_label_de'] ?? '') ?>" placeholder="z.B. Anzahl Flächen">
+            </div>
+            <div class="form-group" style="margin:0" id="seg_lbl_nl_<?= $g['id'] ?>" <?= $g['is_segment'] ? '' : 'style="display:none"' ?>>
+              <label style="font-size:.75rem"><?= __('tt_group_seg_label_nl') ?></label>
+              <input type="text" name="gseg_label_nl" value="<?= htmlspecialchars($g['segment_label_nl'] ?? '') ?>" placeholder="bijv. Aantal vlakken">
+            </div>
+            <div class="form-group" style="margin:0" id="seg_lbl_en_<?= $g['id'] ?>" <?= $g['is_segment'] ? '' : 'style="display:none"' ?>>
+              <label style="font-size:.75rem"><?= __('tt_group_seg_label_en') ?></label>
+              <input type="text" name="gseg_label_en" value="<?= htmlspecialchars($g['segment_label_en'] ?? '') ?>" placeholder="e.g. Number of surfaces">
             </div>
           </div>
         </form>
@@ -345,5 +370,14 @@ include __DIR__ . '/_layout.php';
 <style>
 details[open] summary span:first-child { transform: rotate(90deg); display:inline-block; }
 </style>
+<script>
+function toggleSegLabels(cb, gid) {
+  var show = cb.checked;
+  ['de','nl','en'].forEach(function(l) {
+    var el = document.getElementById('seg_lbl_' + l + '_' + gid);
+    if (el) el.style.display = show ? '' : 'none';
+  });
+}
+</script>
 
 <?php include __DIR__ . '/_layout_end.php'; ?>

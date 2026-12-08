@@ -202,6 +202,16 @@ return [
     'ti_saved'             => 'Leistung gespeichert.',
     'ti_group'             => 'Gruppe',
     'ti_back_to_type'      => 'Zurück zum Behandlungstyp',
+    'ti_button_labels'     => 'Schaltflächenlabels (für Segmentgruppe)',
+    'ti_button_label_de'   => 'Schaltflächenlabel (Deutsch)',
+    'ti_button_label_nl'   => 'Schaltflächenlabel (Niederländisch)',
+    'ti_button_label_en'   => 'Schaltflächenlabel (Englisch)',
+    'ti_button_label_hint' => 'Kurzer Text auf der Segmentschaltfläche, z. B. "2 Flächen". Leer = Artikelname.',
+    'tt_group_is_segment'      => 'Segmentgruppe (Radiobuttons statt Karten)',
+    'tt_group_segment_labels'  => 'Beschriftungen über den Schaltflächen',
+    'tt_group_seg_label_de'    => 'Gruppenbezeichnung (Deutsch)',
+    'tt_group_seg_label_nl'    => 'Gruppenbezeichnung (Niederländisch)',
+    'tt_group_seg_label_en'    => 'Gruppenbezeichnung (Englisch)',
 
     // Algemeen nieuw
     // Landen & talen
@@ -418,6 +428,22 @@ return [
 
     // Pro-Zahn-Abrechnung
     'billing_tooth'        => 'Zahn',
+
+    // Versicherungstyp — patiënten
+    'insurance_type'       => 'Versicherungsart',
+    'insurance_privat'     => 'Privatpatient',
+    'insurance_gkv'        => 'GKV-Patient (Kasse)',
+    'insurance_zusatz'     => 'GKV + Zusatzversicherung',
+    'patient_insurance'    => 'Versicherung',
+
+    // Abrechnungsart — behandelitems (beheer)
+    'ti_billing_type'      => 'Abrechnungssystem',
+    'billing_type_goz'     => 'Privat (GOZ)',
+    'billing_type_bema'    => 'GKV (BEMA)',
+    'billing_type_both'    => 'Privat und GKV',
+    'ti_bema_code'         => 'BEMA-Code',
+    'ti_bema_fee'          => 'BEMA-Pauschalbetrag (€)',
+    'ti_bema_fee_hint'     => 'Fester GKV-Betrag laut KZV-Vertrag (kein Faktor)',
 
     // Endodontie — klinische Dokumentation
     'endo_doc_title'       => 'Klinische Dokumentation',

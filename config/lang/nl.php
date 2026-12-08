@@ -201,6 +201,16 @@ return [
     'ti_saved'             => 'Prestatie opgeslagen.',
     'ti_group'             => 'Groep',
     'ti_back_to_type'      => 'Terug naar behandeltype',
+    'ti_button_labels'     => 'Knoplabels (voor segmentgroep)',
+    'ti_button_label_de'   => 'Knoplabel (Duits)',
+    'ti_button_label_nl'   => 'Knoplabel (Nederlands)',
+    'ti_button_label_en'   => 'Knoplabel (Engels)',
+    'ti_button_label_hint' => 'Korte tekst op de segmentknop, bijv. "2 vlakken". Leeg = itemnaam.',
+    'tt_group_is_segment'      => 'Segmentgroep (radioknoppen i.p.v. kaarten)',
+    'tt_group_segment_labels'  => 'Labels boven knoppen',
+    'tt_group_seg_label_de'    => 'Groeplabel (Duits)',
+    'tt_group_seg_label_nl'    => 'Groeplabel (Nederlands)',
+    'tt_group_seg_label_en'    => 'Groeplabel (Engels)',
 
     // Algemeen nieuw
     // Landen & talen
@@ -417,6 +427,22 @@ return [
 
     // Per-tand declaratie
     'billing_tooth'        => 'Tand',
+
+    // Verzekeringstype — patiënten
+    'insurance_type'       => 'Verzekeringstype',
+    'insurance_privat'     => 'Privépatiënt',
+    'insurance_gkv'        => 'GKV-patiënt (zorgverzekering)',
+    'insurance_zusatz'     => 'GKV + aanvullende verzekering',
+    'patient_insurance'    => 'Verzekering',
+
+    // Declaratiesysteem — behandelitems (beheer)
+    'ti_billing_type'      => 'Declaratiesysteem',
+    'billing_type_goz'     => 'Privé (GOZ)',
+    'billing_type_bema'    => 'GKV (BEMA)',
+    'billing_type_both'    => 'Privé en GKV',
+    'ti_bema_code'         => 'BEMA-code',
+    'ti_bema_fee'          => 'BEMA-vaste vergoeding (€)',
+    'ti_bema_fee_hint'     => 'Vast GKV-bedrag conform KZV-contract (geen factor)',
 
     // Endodontie — klinische documentatie
     'endo_doc_title'       => 'Klinische documentatie',

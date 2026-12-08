@@ -1,2 +1,6 @@
 .env
 config/config.php
+
+# tijdelijke bestanden
+tmp_*
+C:Temp*

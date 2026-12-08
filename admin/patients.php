@@ -17,21 +17,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'create') {
-        $firstName = sanitizeString($_POST['first_name']     ?? '', 60);
-        $lastName  = sanitizeString($_POST['last_name']      ?? '', 60);
-        $birthDate = $_POST['birth_date'] ?? '';
-        $patientNr = sanitizeString($_POST['patient_number'] ?? '', 30);
-        $pid       = $isSuperAdmin ? (int)($_POST['practice_id'] ?? 0) : $practiceId;
+        $firstName     = sanitizeString($_POST['first_name']      ?? '', 60);
+        $lastName      = sanitizeString($_POST['last_name']       ?? '', 60);
+        $birthDate     = $_POST['birth_date'] ?? '';
+        $patientNr     = sanitizeString($_POST['patient_number']  ?? '', 30);
+        $insuranceType = in_array($_POST['insurance_type'] ?? '', ['privat','gkv','zusatz'])
+                         ? $_POST['insurance_type'] : 'privat';
+        $pid           = $isSuperAdmin ? (int)($_POST['practice_id'] ?? 0) : $practiceId;
 
         if (!$firstName || !$lastName) {
             $error = __('name_required');
         } elseif (!$pid) {
             $error = __('practice_required');
         } else {
-            $db->prepare("INSERT INTO patients (practice_id, first_name, last_name, birth_date, charly_id) VALUES (?, ?, ?, ?, ?)")
-               ->execute([$pid, $firstName, $lastName, $birthDate ?: null, $patientNr ?: null]);
+            $db->prepare("INSERT INTO patients (practice_id, first_name, last_name, birth_date, charly_id, insurance_type) VALUES (?, ?, ?, ?, ?, ?)")
+               ->execute([$pid, $firstName, $lastName, $birthDate ?: null, $patientNr ?: null, $insuranceType]);
             logAudit($pid, $currentUser['id'], 'create_patient', 'patient', (int)$db->lastInsertId());
             $success = __('patient_created');
+        }
+    }
+
+    if ($action === 'update_insurance') {
+        $id            = (int)($_POST['patient_id'] ?? 0);
+        $insuranceType = in_array($_POST['insurance_type'] ?? '', ['privat','gkv','zusatz'])
+                         ? $_POST['insurance_type'] : 'privat';
+        if ($id > 0) {
+            $guard = $isSuperAdmin
+                ? $db->prepare("SELECT id, practice_id FROM patients WHERE id=? LIMIT 1")
+                : $db->prepare("SELECT id, practice_id FROM patients WHERE id=? AND practice_id=? LIMIT 1");
+            $isSuperAdmin ? $guard->execute([$id]) : $guard->execute([$id, $practiceId]);
+            $row = $guard->fetch();
+            if ($row) {
+                $db->prepare("UPDATE patients SET insurance_type=? WHERE id=?")->execute([$insuranceType, $id]);
+                logAudit($row['practice_id'], $currentUser['id'], 'update_patient_insurance', 'patient', $id,
+                         ['insurance_type' => $insuranceType]);
+                $success = __('status_updated');
+            }
         }
     }
 
@@ -91,15 +112,21 @@ include __DIR__ . '/_layout.php';
           <th><?= __('birth_date') ?></th>
           <th><?= __('patient_number') ?></th>
           <?php if ($isSuperAdmin): ?><th><?= __('nav_practices') ?></th><?php endif ?>
+          <th><?= __('patient_insurance') ?></th>
           <th><?= __('status') ?></th>
           <th></th>
         </tr>
       </thead>
       <tbody>
         <?php if (empty($patients)): ?>
-          <tr><td colspan="<?= $isSuperAdmin ? 7 : 6 ?>" style="text-align:center;padding:2rem;color:#64748b"><?= __('no_patients') ?></td></tr>
+          <tr><td colspan="<?= $isSuperAdmin ? 8 : 7 ?>" style="text-align:center;padding:2rem;color:#64748b"><?= __('no_patients') ?></td></tr>
         <?php endif ?>
-        <?php foreach ($patients as $p): ?>
+        <?php
+        $insLabels = ['privat' => 'badge-gray', 'gkv' => 'badge-blue', 'zusatz' => 'badge-teal'];
+        $insNames  = ['privat' => __('insurance_privat'), 'gkv' => __('insurance_gkv'), 'zusatz' => __('insurance_zusatz')];
+        foreach ($patients as $p):
+            $ins = $p['insurance_type'] ?? 'privat';
+        ?>
           <tr>
             <td><strong><?= htmlspecialchars($p['last_name']) ?></strong></td>
             <td><?= htmlspecialchars($p['first_name']) ?></td>
@@ -108,6 +135,19 @@ include __DIR__ . '/_layout.php';
             <?php if ($isSuperAdmin): ?>
               <td><?= htmlspecialchars($p['practice_name'] ?? '—') ?></td>
             <?php endif ?>
+            <td>
+              <form method="post" style="display:inline;white-space:nowrap">
+                <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                <input type="hidden" name="action" value="update_insurance">
+                <input type="hidden" name="patient_id" value="<?= $p['id'] ?>">
+                <select name="insurance_type" onchange="this.form.submit()"
+                        style="font-size:.78rem;padding:.2rem .4rem;border-radius:5px;border:1.5px solid var(--gray-3);cursor:pointer">
+                  <option value="privat"  <?= $ins==='privat'  ? 'selected' : '' ?>><?= __('insurance_privat') ?></option>
+                  <option value="gkv"     <?= $ins==='gkv'     ? 'selected' : '' ?>><?= __('insurance_gkv') ?></option>
+                  <option value="zusatz"  <?= $ins==='zusatz'  ? 'selected' : '' ?>><?= __('insurance_zusatz') ?></option>
+                </select>
+              </form>
+            </td>
             <td>
               <span class="badge badge-<?= $p['active'] ? 'green' : 'red' ?>">
                 <?= $p['active'] ? __('active') : __('inactive') ?>
@@ -166,6 +206,14 @@ include __DIR__ . '/_layout.php';
           <label><?= __('patient_number') ?></label>
           <input type="text" name="patient_number" placeholder="bijv. 10042">
           <div class="form-hint"><?= __('patient_number') ?></div>
+        </div>
+        <div class="form-group">
+          <label><?= __('insurance_type') ?></label>
+          <select name="insurance_type">
+            <option value="privat"><?= __('insurance_privat') ?></option>
+            <option value="gkv"><?= __('insurance_gkv') ?></option>
+            <option value="zusatz"><?= __('insurance_zusatz') ?></option>
+          </select>
         </div>
         <button class="btn btn-primary" type="submit" style="width:100%"><?= __('create') ?></button>
       </form>

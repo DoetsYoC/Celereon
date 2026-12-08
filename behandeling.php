@@ -42,14 +42,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax'])) {
 
     $db->prepare("DELETE FROM session_codes WHERE session_id=?")->execute([$sid]);
     $ord = 0;
+
+    $calcFee = function(array $c): array {
+        $bType = in_array($c['billing_type'] ?? '', ['goz','bema']) ? ($c['billing_type'] ?? 'goz') : 'goz';
+        if ($bType === 'bema') {
+            $fee = (float)($c['bema_fee'] ?? 0);
+            return ['billing_type' => 'bema', 'fac' => 1.0, 'feeBase' => $fee, 'feeTotal' => round($fee, 2)];
+        }
+        $fac     = max((float)($c['fmin'] ?? 1.0), min((float)($c['fmax'] ?? 3.5), (float)($c['factor'] ?? 2.3)));
+        $feeBase = (float)($c['fee_base'] ?? 0);
+        return ['billing_type' => 'goz', 'fac' => $fac, 'feeBase' => $feeBase, 'feeTotal' => round($feeBase * $fac, 2)];
+    };
+
     // Globale codes (tooth_number = NULL)
     foreach ($codes as $c) {
         if (($c['status'] ?? '') !== 'confirmed') continue;
-        $fac      = max((float)($c['fmin'] ?? 1.0), min((float)($c['fmax'] ?? 3.5), (float)($c['factor'] ?? 2.3)));
-        $feeBase  = (float)($c['fee_base'] ?? 0);
-        $feeTotal = round($feeBase * $fac, 2);
-        $db->prepare("INSERT INTO session_codes (session_id,practice_id,goz_code,description,quantity,factor,fee_base,fee_total,sort_order) VALUES (?,?,?,?,1.00,?,?,?,?)")
-           ->execute([$sid, $pid, $c['goz_code'] ?? '', $c['name'] ?? '', $fac, $feeBase, $feeTotal, $ord++]);
+        ['billing_type' => $bt, 'fac' => $fac, 'feeBase' => $feeBase, 'feeTotal' => $feeTotal] = $calcFee($c);
+        $db->prepare("INSERT INTO session_codes (session_id,practice_id,billing_type,goz_code,description,quantity,factor,fee_base,fee_total,sort_order) VALUES (?,?,?,?,?,1.00,?,?,?,?)")
+           ->execute([$sid, $pid, $bt, $c['goz_code'] ?? '', $c['name'] ?? '', $fac, $feeBase, $feeTotal, $ord++]);
     }
     // Per-tand codes (tooth_number = tandnummer)
     if ($isPerTooth) {
@@ -60,12 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax'])) {
             $canalCount = max(1, (int)($toothMetaPost[$toothNum]['canal_count'] ?? 1));
             foreach ($items as $c) {
                 if (($c['status'] ?? '') !== 'confirmed') continue;
-                $fac      = max((float)($c['fmin'] ?? 1.0), min((float)($c['fmax'] ?? 3.5), (float)($c['factor'] ?? 2.3)));
-                $feeBase  = (float)($c['fee_base'] ?? 0);
+                ['billing_type' => $bt, 'fac' => $fac, 'feeBase' => $feeBase] = $calcFee($c);
                 $qty      = !empty($c['is_per_canal']) ? $canalCount : 1;
-                $feeTotal = round($feeBase * $qty * $fac, 2);
-                $db->prepare("INSERT INTO session_codes (session_id,practice_id,tooth_number,goz_code,description,quantity,factor,fee_base,fee_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)")
-                   ->execute([$sid, $pid, $toothNum, $c['goz_code'] ?? '', $c['name'] ?? '', $qty, $fac, $feeBase, $feeTotal, $ord++]);
+                $feeTotal = round($feeBase * $qty * ($bt === 'bema' ? 1.0 : $fac), 2);
+                $db->prepare("INSERT INTO session_codes (session_id,practice_id,tooth_number,billing_type,goz_code,description,quantity,factor,fee_base,fee_total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+                   ->execute([$sid, $pid, $toothNum, $bt, $c['goz_code'] ?? '', $c['name'] ?? '', $qty, $fac, $feeBase, $feeTotal, $ord++]);
             }
         }
     }
@@ -136,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax'])) {
 }
 
 // ── Data laden ──────────────────────────────────────────────────────────────
-$st = $db->prepare("SELECT a.*, CONCAT(p.first_name,' ',p.last_name) AS patient_name, p.birth_date, tt.name_{$lang} AS type_name, tt.name_en AS type_name_en, tt.tooth_selection_mode FROM appointments a JOIN patients p ON p.id=a.patient_id LEFT JOIN treatment_types tt ON tt.id=a.treatment_type_id WHERE a.id=?");
+$st = $db->prepare("SELECT a.*, CONCAT(p.first_name,' ',p.last_name) AS patient_name, p.birth_date, p.insurance_type, tt.name_{$lang} AS type_name, tt.name_en AS type_name_en, tt.tooth_selection_mode FROM appointments a JOIN patients p ON p.id=a.patient_id LEFT JOIN treatment_types tt ON tt.id=a.treatment_type_id WHERE a.id=?");
 $st->execute([$appointmentId]);
 $appt = $st->fetch();
 if (!$appt) { header('Location: /easydent/agenda.php'); exit; }
@@ -175,12 +184,20 @@ foreach ($st->fetchAll() as $sc) {
     }
 }
 
+$insuranceType = in_array($appt['insurance_type'] ?? '', ['privat','gkv','zusatz'])
+                 ? $appt['insurance_type'] : 'privat';
+$billingFilter = match($insuranceType) {
+    'gkv'    => "AND billing_type IN ('bema','both')",
+    'zusatz' => '',
+    default  => "AND billing_type IN ('goz','both')",
+};
+
 $groups = [];
 if (!empty($appt['treatment_type_id'])) {
     $gSt = $db->prepare("SELECT * FROM treatment_groups WHERE treatment_type_id=? AND active=1 ORDER BY sort_order");
     $gSt->execute([$appt['treatment_type_id']]);
     foreach ($gSt->fetchAll() as $g) {
-        $iSt = $db->prepare("SELECT * FROM treatment_items WHERE group_id=? AND active=1 ORDER BY sort_order");
+        $iSt = $db->prepare("SELECT * FROM treatment_items WHERE group_id=? AND active=1 $billingFilter ORDER BY sort_order");
         $iSt->execute([$g['id']]);
         $g['items'] = $iSt->fetchAll();
         $groups[] = $g;
@@ -194,7 +211,7 @@ if (!empty($appt['treatment_type_id'])) {
     foreach ($st->fetchAll() as $ex) { $excl[$ex['item_id']][] = $ex['excludes_item_id']; }
 }
 
-$isEndoType = ($appt['type_name_en'] ?? '') === 'Endodontics';
+$isEndoType    = ($appt['type_name_en'] ?? '') === 'Endodontics';
 
 $savedIntake = [];
 $savedSignal = [];
@@ -227,10 +244,15 @@ foreach ($groups as $g) {
     foreach ($g['items'] as $it) {
         $gz      = $it['goz_code'];
         $isSaved = isset($savedCodes[$gz]);
+        $btype   = $it['billing_type'] ?? 'goz';
+        $useBema = ($btype === 'bema') || ($btype === 'both' && $insuranceType === 'gkv');
         $itemsData[] = [
             'id'         => (int)$it['id'],
             'group_name' => $gname,
             'goz_code'   => $gz,
+            'billing_type' => $btype,
+            'bema_code'    => $it['bema_code'] ?? null,
+            'bema_fee'     => (float)($it['bema_fee'] ?? 0),
             'name'       => $it[$nc] ?? $it['name_de'] ?? '',
             'suggestion' => $it[$sc2] ?? null,
             'mandatory'      => (bool)$it['is_mandatory'],
@@ -547,6 +569,13 @@ canvas#sigCanvas{display:block;width:100%;height:160px;touch-action:none}
       <?= $appt['duration_min'] ?> <?= __('duration_min_label') ?>
     </div>
   </div>
+  <?php
+    $insLabels = ['privat' => __('insurance_privat'), 'gkv' => __('insurance_gkv'), 'zusatz' => __('insurance_zusatz')];
+    $insColors = ['privat' => 'var(--gray-5)', 'gkv' => 'var(--teal-d)', 'zusatz' => 'var(--teal-d)'];
+  ?>
+  <span style="font-size:.72rem;font-weight:700;padding:.2rem .55rem;border-radius:5px;background:rgba(255,255,255,.15);color:#fff;white-space:nowrap">
+    <?= htmlspecialchars($insLabels[$insuranceType] ?? $insuranceType) ?>
+  </span>
   <?php if ($appt['type_name']): ?>
     <span class="topbar-type"><?= htmlspecialchars($appt['type_name']) ?></span>
   <?php endif ?>
@@ -747,9 +776,16 @@ canvas#sigCanvas{display:block;width:100%;height:160px;touch-action:none}
           $sv  = $savedCodes[$it['goz_code']] ?? null;
           $initSt = $sv ? 'confirmed' : (($it['is_mandatory'] || $it['is_proposed']) ? 'proposed' : 'available');
         ?>
+        <?php
+          $btype2  = $it['billing_type'] ?? 'goz';
+          $useBema2 = ($btype2 === 'bema') || ($btype2 === 'both' && $insuranceType === 'gkv');
+          $dispCode = $useBema2
+              ? 'BEMA ' . htmlspecialchars($it['bema_code'] ?? $it['goz_code'])
+              : 'GOZ '  . htmlspecialchars($it['goz_code']);
+        ?>
         <div class="item-card" id="icard_<?= $iid ?>">
           <div class="item-top">
-            <span class="item-badge" id="ibadge_<?= $iid ?>">GOZ <?= htmlspecialchars($it['goz_code']) ?></span>
+            <span class="item-badge" id="ibadge_<?= $iid ?>"><?= $dispCode ?></span>
             <div class="item-info">
               <div class="item-name">
                 <?= htmlspecialchars($it[$nc] ?? $it['name_de'] ?? '') ?>
@@ -772,6 +808,7 @@ canvas#sigCanvas{display:block;width:100%;height:160px;touch-action:none}
             <textarea id="imandmottext_<?= $iid ?>" oninput="onMandMotInput()" placeholder="<?= htmlspecialchars(__('mandatory_skip_placeholder')) ?>"><?= htmlspecialchars($savedMandSkipped[$iid] ?? '') ?></textarea>
           </div>
           <?php endif ?>
+          <?php if (!$useBema2): ?>
           <div class="factor-panel" id="ifactor_<?= $iid ?>" style="display:none">
             <div class="factor-row">
               <span class="factor-label"><?= __('factor_label') ?>:</span>
@@ -791,6 +828,9 @@ canvas#sigCanvas{display:block;width:100%;height:160px;touch-action:none}
               <textarea id="imottext_<?= $iid ?>" placeholder="<?= htmlspecialchars(__('motivation_placeholder')) ?>"></textarea>
             </div>
           </div>
+          <?php else: ?>
+          <div id="ifactor_<?= $iid ?>" style="display:none"></div>
+          <?php endif ?>
         </div>
         <?php endforeach ?>
       <?php endif ?>
@@ -916,6 +956,7 @@ const APP = {
   savedTeethCodes:   <?= json_encode($savedTeethCodes,  JSON_UNESCAPED_UNICODE) ?>,
   isEndoType:        <?= $isEndoType ? 'true' : 'false' ?>,
   savedToothMeta:    <?= json_encode($savedToothMeta,   JSON_UNESCAPED_UNICODE) ?>,
+  insuranceType:     '<?= htmlspecialchars($insuranceType) ?>',
   lang: '<?= $lang ?>',
 };
 
@@ -1037,6 +1078,9 @@ APP.items.forEach(it => {
       factor:       it.factor,
       motivation:   '',
       goz_code:     it.goz_code,
+      billing_type: it.billing_type || 'goz',
+      bema_code:    it.bema_code    || null,
+      bema_fee:     it.bema_fee     || 0,
       name:         it.name,
       fmin:         it.fmin,
       fmax:         it.fmax,

@@ -48,14 +48,18 @@ if ($itemId) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
 
-    $nameDe  = sanitizeString($_POST['name_de']  ?? '', 150);
-    $nameNl  = sanitizeString($_POST['name_nl']  ?? '', 150);
-    $nameEn  = sanitizeString($_POST['name_en']  ?? '', 150);
-    $gozCode = sanitizeString($_POST['goz_code'] ?? '', 20);
-    $fMin    = min(5.0, max(0.5, (float) str_replace(',', '.', $_POST['factor_min']    ?? '1.00')));
-    $fMax    = min(5.0, max(0.5, (float) str_replace(',', '.', $_POST['factor_max']    ?? '3.50')));
-    $fDef    = min(5.0, max(0.5, (float) str_replace(',', '.', $_POST['factor_default'] ?? '2.30')));
-    $feeBase = max(0.0, (float) str_replace(',', '.', $_POST['fee_base'] ?? '0.00'));
+    $nameDe      = sanitizeString($_POST['name_de']  ?? '', 150);
+    $nameNl      = sanitizeString($_POST['name_nl']  ?? '', 150);
+    $nameEn      = sanitizeString($_POST['name_en']  ?? '', 150);
+    $gozCode     = sanitizeString($_POST['goz_code'] ?? '', 20);
+    $billingType = in_array($_POST['billing_type'] ?? '', ['goz','bema','both']) ? $_POST['billing_type'] : 'goz';
+    $bemaCode    = sanitizeString($_POST['bema_code'] ?? '', 10) ?: null;
+    $bemaFeeRaw  = trim($_POST['bema_fee'] ?? '');
+    $bemaFee     = $bemaFeeRaw !== '' ? max(0.0, (float) str_replace(',', '.', $bemaFeeRaw)) : null;
+    $fMin        = min(5.0, max(0.5, (float) str_replace(',', '.', $_POST['factor_min']    ?? '1.00')));
+    $fMax        = min(5.0, max(0.5, (float) str_replace(',', '.', $_POST['factor_max']    ?? '3.50')));
+    $fDef        = min(5.0, max(0.5, (float) str_replace(',', '.', $_POST['factor_default'] ?? '2.30')));
+    $feeBase     = max(0.0, (float) str_replace(',', '.', $_POST['fee_base'] ?? '0.00'));
     $proposed     = isset($_POST['is_proposed'])         ? 1 : 0;
     $mandatory    = isset($_POST['is_mandatory'])         ? 1 : 0;
     $motivReq     = isset($_POST['motivation_required'])  ? 1 : 0;
@@ -63,33 +67,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $sugDe   = trim($_POST['suggestion_de'] ?? '');
     $sugNl   = trim($_POST['suggestion_nl'] ?? '');
     $sugEn   = trim($_POST['suggestion_en'] ?? '');
-    $sort    = (int) ($_POST['sort_order'] ?? 0);
-    $active  = isset($_POST['active']) ? 1 : 0;
-    $excludes = array_map('intval', $_POST['excludes'] ?? []);
+    $sort      = (int) ($_POST['sort_order'] ?? 0);
+    $btnLblDe  = sanitizeString($_POST['button_label_de'] ?? '', 60) ?: null;
+    $btnLblNl  = sanitizeString($_POST['button_label_nl'] ?? '', 60) ?: null;
+    $btnLblEn  = sanitizeString($_POST['button_label_en'] ?? '', 60) ?: null;
+    $active    = isset($_POST['active']) ? 1 : 0;
+    $excludes  = array_map('intval', $_POST['excludes'] ?? []);
 
     if (!$nameDe) {
         $error = __('name_required');
-    } elseif (!$gozCode) {
+    } elseif (!$gozCode && $billingType !== 'bema') {
         $error = __('ti_goz_code') . ' ' . __('name_required');
+    } elseif (!$gozCode && $billingType === 'bema' && !$bemaCode) {
+        $error = __('ti_bema_code') . ' ' . __('name_required');
     } else {
         $nameNl = $nameNl ?: $nameDe;
         $nameEn = $nameEn ?: $nameDe;
         $fDef   = max($fMin, min($fMax, $fDef));
 
+        $codeForStore = $gozCode ?: $bemaCode;
         if ($itemId) {
             $db->prepare("
                 UPDATE treatment_items
                 SET name_de=?, name_nl=?, name_en=?, goz_code=?,
+                    billing_type=?, bema_code=?, bema_fee=?,
                     factor_min=?, factor_max=?, factor_default=?, fee_base=?,
                     is_proposed=?, is_mandatory=?, motivation_required=?, bill_per_tooth=?,
                     suggestion_de=?, suggestion_nl=?, suggestion_en=?,
+                    button_label_de=?, button_label_nl=?, button_label_en=?,
                     sort_order=?, active=?
                 WHERE id=?
             ")->execute([
-                $nameDe, $nameNl, $nameEn, $gozCode,
+                $nameDe, $nameNl, $nameEn, $codeForStore,
+                $billingType, $bemaCode, $bemaFee,
                 $fMin, $fMax, $fDef, $feeBase,
                 $proposed, $mandatory, $motivReq, $billPerTooth,
                 $sugDe ?: null, $sugNl ?: null, $sugEn ?: null,
+                $btnLblDe, $btnLblNl, $btnLblEn,
                 $sort, $active, $itemId,
             ]);
             logAudit(null, currentUser()['id'], 'update_treatment_item', 'treatment_item', $itemId);
@@ -97,15 +111,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->prepare("
                 INSERT INTO treatment_items
                     (group_id, name_de, name_nl, name_en, goz_code,
+                     billing_type, bema_code, bema_fee,
                      factor_min, factor_max, factor_default, fee_base,
                      is_proposed, is_mandatory, motivation_required, bill_per_tooth,
-                     suggestion_de, suggestion_nl, suggestion_en, sort_order)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     suggestion_de, suggestion_nl, suggestion_en,
+                     button_label_de, button_label_nl, button_label_en,
+                     sort_order)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ")->execute([
-                $groupId, $nameDe, $nameNl, $nameEn, $gozCode,
+                $groupId, $nameDe, $nameNl, $nameEn, $codeForStore,
+                $billingType, $bemaCode, $bemaFee,
                 $fMin, $fMax, $fDef, $feeBase,
                 $proposed, $mandatory, $motivReq, $billPerTooth,
-                $sugDe ?: null, $sugNl ?: null, $sugEn ?: null, $sort,
+                $sugDe ?: null, $sugNl ?: null, $sugEn ?: null,
+                $btnLblDe, $btnLblNl, $btnLblEn,
+                $sort,
             ]);
             $itemId = (int) $db->lastInsertId();
             logAudit(null, currentUser()['id'], 'create_treatment_item', 'treatment_item', $itemId);
@@ -216,15 +236,46 @@ include __DIR__ . '/_layout.php';
         </div>
       </div>
 
-      <!-- GOZ & factoren -->
+      <!-- Abrechnungssystem + codes -->
       <div class="card" style="margin-bottom:1.5rem">
-        <div class="card-header"><h3><?= __('ti_goz_code') ?> & <?= __('factor') ?></h3></div>
+        <div class="card-header"><h3><?= __('ti_billing_type') ?> &amp; <?= __('ti_goz_code') ?></h3></div>
         <div class="card-body">
           <div class="form-group">
-            <label><?= __('ti_goz_code') ?> *</label>
-            <input type="text" name="goz_code" required value="<?= htmlspecialchars($item['goz_code'] ?? '') ?>"
-                   placeholder="bijv. 0010" style="max-width:200px">
+            <label><?= __('ti_billing_type') ?></label>
+            <select name="billing_type" onchange="toggleBemaFields(this.value)" style="max-width:260px">
+              <option value="goz"  <?= ($item['billing_type'] ?? 'goz') === 'goz'  ? 'selected' : '' ?>><?= __('billing_type_goz') ?></option>
+              <option value="bema" <?= ($item['billing_type'] ?? '')     === 'bema' ? 'selected' : '' ?>><?= __('billing_type_bema') ?></option>
+              <option value="both" <?= ($item['billing_type'] ?? '')     === 'both' ? 'selected' : '' ?>><?= __('billing_type_both') ?></option>
+            </select>
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+            <div class="form-group">
+              <label id="gozCodeLabel"><?= __('ti_goz_code') ?> <span id="gozCodeRequired">*</span></label>
+              <input type="text" name="goz_code" id="gozCodeInput"
+                     value="<?= htmlspecialchars($item['goz_code'] ?? '') ?>"
+                     placeholder="bijv. 0010">
+            </div>
+            <div class="form-group" id="bemaCodeGroup">
+              <label><?= __('ti_bema_code') ?></label>
+              <input type="text" name="bema_code" value="<?= htmlspecialchars($item['bema_code'] ?? '') ?>"
+                     placeholder="bijv. 01">
+            </div>
+          </div>
+          <div class="form-group" id="bemaFeeGroup" style="max-width:200px">
+            <label><?= __('ti_bema_fee') ?></label>
+            <input type="number" name="bema_fee"
+                   value="<?= $item['bema_fee'] !== null ? number_format((float)$item['bema_fee'], 2, '.', '') : '' ?>"
+                   min="0" step="0.01" placeholder="bijv. 17.00">
+            <div class="form-hint"><?= __('ti_bema_fee_hint') ?></div>
+          </div>
+          <script>
+          function toggleBemaFields(val) {
+            document.getElementById('bemaCodeGroup').style.display = (val === 'bema' || val === 'both') ? '' : 'none';
+            document.getElementById('bemaFeeGroup').style.display  = (val === 'bema' || val === 'both') ? '' : 'none';
+            document.getElementById('gozCodeRequired').style.display = val === 'bema' ? 'none' : '';
+          }
+          toggleBemaFields('<?= htmlspecialchars($item['billing_type'] ?? 'goz') ?>');
+          </script>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem">
             <div class="form-group">
               <label><?= __('ti_factor_min') ?></label>
@@ -252,7 +303,7 @@ include __DIR__ . '/_layout.php';
       </div>
 
       <!-- Suggestieteksten -->
-      <div class="card">
+      <div class="card" style="margin-bottom:1.5rem">
         <div class="card-header"><h3><?= __('ti_suggestion') ?></h3></div>
         <div class="card-body">
           <div class="form-group">
@@ -266,6 +317,34 @@ include __DIR__ . '/_layout.php';
           <div class="form-group">
             <label><?= __('ti_suggestion_en') ?></label>
             <textarea name="suggestion_en" rows="3" placeholder="e.g. Apply only in periodontal situations."><?= htmlspecialchars($item['suggestion_en'] ?? '') ?></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Knoplabels (segmentgroep) -->
+      <div class="card">
+        <div class="card-header"><h3><?= __('ti_button_labels') ?></h3></div>
+        <div class="card-body">
+          <div class="form-hint" style="margin-bottom:.75rem"><?= __('ti_button_label_hint') ?></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem">
+            <div class="form-group" style="margin:0">
+              <label style="font-size:.85rem"><?= __('ti_button_label_de') ?></label>
+              <input type="text" name="button_label_de"
+                     value="<?= htmlspecialchars($item['button_label_de'] ?? '') ?>"
+                     placeholder="z.B. 2 Flächen" maxlength="60">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label style="font-size:.85rem"><?= __('ti_button_label_nl') ?></label>
+              <input type="text" name="button_label_nl"
+                     value="<?= htmlspecialchars($item['button_label_nl'] ?? '') ?>"
+                     placeholder="bijv. 2 vlakken" maxlength="60">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label style="font-size:.85rem"><?= __('ti_button_label_en') ?></label>
+              <input type="text" name="button_label_en"
+                     value="<?= htmlspecialchars($item['button_label_en'] ?? '') ?>"
+                     placeholder="e.g. 2 surfaces" maxlength="60">
+            </div>
           </div>
         </div>
       </div>

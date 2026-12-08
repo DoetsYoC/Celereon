@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testpilot — Preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#1a2e4a;--teal:#3aafa9;--teal-l:#e8f5f4;--teal-d:#2d9991;
+  --green:#16a34a;--green-l:#dcfce7;--red:#dc2626;
+  --gray-1:#f8fafc;--gray-2:#f1f5f9;--gray-3:#e2e8f0;--gray-5:#64748b;--gray-7:#374151;
+}
+body{font-family:'Inter','Segoe UI',system-ui,sans-serif;background:var(--gray-2);color:var(--navy);min-height:100vh;-webkit-font-smoothing:antialiased}
+
+/* ── Preview banner ──────────────────────────────────────────────── */
+.preview-banner{
+  background:#f59e0b;color:#1a2e4a;text-align:center;
+  padding:.5rem 1rem;font-size:.8rem;font-weight:700;
+  letter-spacing:.03em;position:fixed;top:0;left:0;right:340px;z-index:2000;
+  transition:right .25s cubic-bezier(.4,0,.2,1);
+}
+.preview-banner.panel-open{right:340px}
+
+/* ── Achtergrondpatroon (tandheelkundig) ─────────────────────────── */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    radial-gradient(circle 1.5px at center,rgba(58,175,169,.08) 100%,transparent 100%);
+  background-size:32px 32px;
+}
+
+/* ── Gesimuleerde app-topbar ─────────────────────────────────────── */
+.app-topbar{
+  position:fixed;top:32px;left:0;right:340px;
+  background:var(--navy);padding:.75rem 1.5rem;
+  display:flex;align-items:center;gap:1rem;z-index:100;
+  transition:right .25s cubic-bezier(.4,0,.2,1);
+}
+.app-topbar.panel-open{right:340px}
+.topbar-back{color:rgba(255,255,255,.6);font-size:1.1rem}
+.topbar-patient{font-weight:700;color:#fff;font-size:1rem}
+.topbar-meta{font-size:.75rem;color:rgba(255,255,255,.5);margin-top:.1rem}
+.topbar-type{background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;padding:.2rem .65rem;border-radius:99px;margin-left:auto}
+
+/* ── Gesimuleerde stap-indicator ─────────────────────────────────── */
+.app-stepbar{
+  position:fixed;top:calc(32px + 54px);left:0;right:340px;
+  background:#fff;border-bottom:1px solid var(--gray-3);
+  padding:.85rem 1rem;display:flex;align-items:flex-start;justify-content:center;
+  z-index:100;gap:0;
+  transition:right .25s cubic-bezier(.4,0,.2,1);
+}
+.app-stepbar.panel-open{right:340px}
+.step-item{flex:1;display:flex;flex-direction:column;align-items:center;position:relative;max-width:120px}
+.step-item::before{content:'';position:absolute;top:13px;left:calc(-50% + 14px);right:calc(50% + 14px);height:2px;background:var(--gray-3)}
+.step-item:first-child::before{display:none}
+.step-num{width:26px;height:26px;border-radius:50%;border:2px solid var(--gray-3);background:#fff;display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;color:var(--gray-5);position:relative;z-index:1}
+.step-label{font-size:.62rem;font-weight:600;color:var(--gray-5);margin-top:.3rem;text-align:center;line-height:1.3}
+.step-item.s-done .step-num{background:var(--green);border-color:var(--green);color:#fff}
+.step-item.s-done .step-label{color:var(--green)}
+.step-item.s-done::before{background:var(--green)}
+.step-item.s-active .step-num{background:var(--teal);border-color:var(--teal);color:#fff}
+.step-item.s-active .step-label{color:var(--teal)}
+.step-item.s-active::before{background:var(--green)}
+
+/* ── Gesimuleerde app-content ────────────────────────────────────── */
+.app-content{
+  margin-top:calc(32px + 54px + 64px);
+  margin-right:0;padding:2rem 2rem 2rem;
+  position:relative;z-index:1;
+  transition:margin-right .25s cubic-bezier(.4,0,.2,1);
+}
+.app-content.panel-open{margin-right:340px}
+.app-card{background:#fff;border-radius:12px;border:1px solid var(--gray-3);box-shadow:0 1px 4px rgba(0,0,0,.07);padding:1.5rem;margin-bottom:1.25rem}
+.app-card h3{font-size:.95rem;font-weight:700;margin-bottom:1rem;color:var(--navy)}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:.75rem}
+.field-sim{background:var(--gray-2);border:1.5px solid var(--gray-3);border-radius:7px;padding:.55rem .8rem;font-size:.83rem;color:var(--gray-5)}
+.field-sim.filled{background:#fff;color:var(--navy);border-color:var(--gray-3)}
+.field-label{font-size:.75rem;font-weight:600;color:var(--gray-7);margin-bottom:.25rem}
+
+/* Tandkaart placeholder */
+.tooth-chart-sim{
+  display:grid;grid-template-columns:repeat(16,1fr);gap:3px;
+  background:var(--gray-1);border-radius:8px;padding:1rem;margin-bottom:.75rem;
+}
+.tooth{
+  aspect-ratio:1;border-radius:4px;border:1.5px solid var(--gray-3);
+  background:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:.55rem;font-weight:600;color:var(--gray-5);cursor:default;
+}
+.tooth.selected{background:var(--teal);border-color:var(--teal-d);color:#fff}
+.tooth.selected2{background:#3b82f6;border-color:#2563eb;color:#fff}
+
+/* Code-items placeholder */
+.code-item{display:flex;align-items:center;gap:.75rem;padding:.65rem .85rem;border:1.5px solid var(--gray-3);border-radius:8px;margin-bottom:.5rem;background:#fff}
+.code-item.confirmed{border-color:var(--teal);background:var(--teal-l)}
+.code-badge{font-size:.72rem;font-weight:700;color:#fff;background:var(--navy);border-radius:5px;padding:.15rem .4rem;flex-shrink:0}
+.code-name{font-size:.83rem;font-weight:500;flex:1}
+.code-check{color:var(--teal);font-size:1rem;flex-shrink:0}
+
+/* ── Testpilot toggle-knop ───────────────────────────────────────── */
+#tp-toggle{
+  position:fixed;right:0;top:50%;transform:translateY(-50%);
+  z-index:1100;background:var(--navy);color:#fff;
+  border:none;border-radius:8px 0 0 8px;
+  padding:.6rem .5rem;cursor:pointer;
+  writing-mode:vertical-rl;text-orientation:mixed;
+  font:700 .72rem/1 'Inter','Segoe UI',system-ui,sans-serif;
+  letter-spacing:.08em;text-transform:uppercase;
+  display:flex;flex-direction:column;align-items:center;gap:.4rem;
+  box-shadow:-2px 0 12px rgba(0,0,0,.18);
+  transition:background .15s,right .25s cubic-bezier(.4,0,.2,1);
+}
+#tp-toggle:hover{background:var(--teal)}
+#tp-toggle.panel-open{right:340px}
+.tp-dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex-shrink:0}
+.tp-dot.done{background:#22c55e}
+
+/* ── Testpilot panel ─────────────────────────────────────────────── */
+#tp-panel{
+  position:fixed;right:-340px;top:0;width:340px;height:100vh;
+  background:#fff;z-index:1099;display:flex;flex-direction:column;
+  box-shadow:-4px 0 24px rgba(0,0,0,.14);
+  transition:right .25s cubic-bezier(.4,0,.2,1);
+  font-family:'Inter','Segoe UI',system-ui,sans-serif;
+  font-size:14px;color:var(--navy);
+}
+#tp-panel.open{right:0}
+
+/* Header */
+.tp-header{background:var(--navy);padding:1rem 1.1rem .85rem;flex-shrink:0}
+.tp-header-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem}
+.tp-logo{display:flex;align-items:center;gap:.5rem}
+.tp-logo-mark{width:30px;height:30px;background:var(--teal);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:800;color:#fff;flex-shrink:0}
+.tp-logo-text{font-size:.8rem;font-weight:700;color:#fff;line-height:1.2}
+.tp-logo-sub{font-size:.65rem;color:rgba(255,255,255,.5);font-weight:400}
+.tp-close{background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:1.1rem;padding:.2rem .3rem;border-radius:4px;transition:color .15s}
+.tp-close:hover{color:#fff}
+.tp-tester{background:rgba(255,255,255,.07);border-radius:6px;padding:.45rem .7rem;font-size:.75rem;color:rgba(255,255,255,.75)}
+.tp-tester strong{color:#fff;display:block;font-size:.8rem;margin-bottom:.1rem}
+
+/* Voortgangsbalk */
+.tp-progress{display:flex;gap:3px;padding:.7rem 1.1rem .6rem;flex-shrink:0;border-bottom:1px solid var(--gray-3);background:var(--gray-1)}
+.tp-pb{flex:1;height:5px;border-radius:99px;background:var(--gray-3);transition:background .3s}
+.tp-pb.done{background:#22c55e}
+.tp-pb.active{background:var(--teal)}
+
+/* Body */
+.tp-body{flex:1;overflow-y:auto;padding:1.1rem}
+.tp-step-header{display:flex;align-items:center;gap:.5rem;margin-bottom:.85rem}
+.tp-step-num{width:24px;height:24px;border-radius:50%;background:var(--teal);color:#fff;font-size:.72rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tp-step-title{font-size:.9rem;font-weight:700}
+.tp-step-hint{font-size:.77rem;color:var(--gray-5);margin-bottom:1.1rem;line-height:1.5;background:var(--gray-1);border-radius:6px;padding:.55rem .7rem}
+.tp-label{display:block;font-size:.78rem;font-weight:600;color:var(--gray-7);margin-bottom:.35rem}
+.tp-question{margin-bottom:1rem}
+
+/* Sterren */
+.tp-stars{display:flex;gap:.2rem;margin-bottom:.2rem}
+.tp-star{font-size:1.35rem;cursor:pointer;transition:transform .1s;color:var(--gray-3);background:none;border:none;padding:0;line-height:1}
+.tp-star.on{color:#f59e0b}
+.tp-star:hover{transform:scale(1.2)}
+.tp-star-lbl{font-size:.7rem;color:var(--gray-5);min-height:.9rem}
+
+/* Textarea */
+.tp-ta{width:100%;padding:.5rem .7rem;border:1.5px solid var(--gray-3);border-radius:7px;font-size:.83rem;font-family:inherit;color:var(--navy);resize:vertical;min-height:68px;transition:border-color .15s}
+.tp-ta:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(58,175,169,.12)}
+
+/* Probleem checkbox */
+.tp-prob{display:flex;align-items:center;gap:.45rem;font-size:.8rem;color:var(--gray-7);margin-bottom:1.1rem;cursor:pointer}
+.tp-prob input{accent-color:var(--red);width:15px;height:15px}
+.tp-prob-lbl{color:var(--red);font-weight:600}
+
+/* Buttons */
+.tp-btn{width:100%;padding:.65rem 1rem;border:none;border-radius:8px;font-size:.85rem;font-weight:700;cursor:pointer;font-family:inherit;transition:opacity .15s,box-shadow .15s;margin-top:.35rem}
+.tp-btn-teal{background:var(--teal);color:#fff}
+.tp-btn-teal:hover{opacity:.9;box-shadow:0 2px 8px rgba(58,175,169,.4)}
+.tp-btn-ghost{background:var(--gray-2);color:var(--gray-7)}
+.tp-btn-ghost:hover{background:var(--gray-3)}
+.tp-btn-green{background:var(--green);color:#fff}
+.tp-btn-green:hover{opacity:.9}
+
+/* Stap-opgeslagen badge */
+.tp-saved{display:inline-flex;align-items:center;gap:.3rem;background:var(--green-l);color:var(--green);border-radius:99px;padding:.2rem .65rem;font-size:.73rem;font-weight:700;margin-bottom:.8rem}
+
+/* Eindscherm */
+.tp-final-intro{background:var(--teal-l);border:1px solid var(--teal);border-radius:8px;padding:.7rem .9rem;margin-bottom:1rem;font-size:.8rem;line-height:1.5}
+.tp-final-intro strong{display:block;margin-bottom:.15rem;font-size:.85rem}
+.tp-completed{text-align:center;padding:2.5rem 1rem}
+.tp-completed-icon{font-size:2.5rem;margin-bottom:.75rem}
+.tp-completed h3{font-size:1rem;font-weight:700;margin-bottom:.5rem}
+.tp-completed p{font-size:.82rem;color:var(--gray-5);line-height:1.6}
+
+/* ── Admin-preview sectie ────────────────────────────────────────── */
+.admin-preview{padding:2rem;max-width:900px;margin:0 auto}
+.admin-preview h2{font-size:1.1rem;font-weight:700;margin-bottom:1.25rem;padding-top:.5rem}
+.admin-card{background:#fff;border-radius:12px;border:1px solid var(--gray-3);box-shadow:0 1px 4px rgba(0,0,0,.07);margin-bottom:1.5rem;overflow:hidden}
+.admin-card-head{padding:1rem 1.5rem;border-bottom:1px solid var(--gray-3);display:flex;align-items:center;justify-content:space-between}
+.admin-card-head h3{font-size:.95rem;font-weight:600}
+.admin-card-body{padding:1.25rem 1.5rem}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--gray-3)}
+.toggle-row:last-child{border-bottom:none}
+.toggle-info strong{display:block;font-size:.9rem;font-weight:600}
+.toggle-info span{font-size:.78rem;color:var(--gray-5)}
+.toggle-switch{position:relative;width:44px;height:24px;flex-shrink:0}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;inset:0;background:var(--gray-3);border-radius:99px;cursor:pointer;transition:background .2s}
+.toggle-slider::before{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.toggle-switch input:checked+.toggle-slider{background:var(--teal)}
+.toggle-switch input:checked+.toggle-slider::before{transform:translateX(20px)}
+
+/* Score-kaartjes in admin */
+.score-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:.75rem;margin-bottom:1.25rem}
+.score-card{background:var(--gray-1);border-radius:8px;padding:.85rem .75rem;text-align:center;border:1px solid var(--gray-3)}
+.score-label{font-size:.68rem;font-weight:600;color:var(--gray-5);margin-bottom:.35rem;line-height:1.3}
+.score-val{font-size:1.5rem;font-weight:800;color:var(--navy)}
+.score-stars{color:#f59e0b;font-size:.75rem}
+.score-n{font-size:.68rem;color:var(--gray-5)}
+.progress-bar-row{display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem}
+.progress-bar-row .lbl{font-size:.78rem;color:var(--gray-7);width:120px;flex-shrink:0}
+.progress-bar-row .bar{flex:1;height:7px;background:var(--gray-3);border-radius:99px;overflow:hidden}
+.progress-bar-row .fill{height:100%;border-radius:99px;background:var(--teal)}
+.progress-bar-row .val{font-size:.78rem;font-weight:700;color:var(--navy);width:28px;text-align:right;flex-shrink:0}
+
+/* Tabel */
+table{width:100%;border-collapse:collapse;font-size:.83rem}
+th{background:var(--gray-1);padding:.55rem 1rem;text-align:left;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--gray-5);border-bottom:1px solid var(--gray-3)}
+td{padding:.75rem 1rem;border-bottom:1px solid var(--gray-3);color:var(--gray-7)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--gray-1)}
+.stars-inline{color:#f59e0b;letter-spacing:-.05em}
+
+/* Tab-navigatie bovenaan preview */
+.tab-nav{display:flex;gap:0;padding:1rem 2rem 0;border-bottom:2px solid var(--gray-3);position:sticky;top:32px;background:var(--gray-2);z-index:50}
+.tab-btn{padding:.65rem 1.25rem;font-size:.85rem;font-weight:600;border:none;background:none;cursor:pointer;color:var(--gray-5);border-bottom:2px solid transparent;margin-bottom:-2px;font-family:inherit;transition:all .15s}
+.tab-btn:hover{color:var(--navy)}
+.tab-btn.active{color:var(--teal);border-bottom-color:var(--teal)}
+.tab-content{display:none}
+.tab-content.active{display:block}
+</style>
+</head>
+<body>
+
+<!-- Preview-banner -->
+<div class="preview-banner" id="previewBanner">
+  ⚠ PREVIEW — Zo ziet de Testpilot eruit. Klik op de knop rechts om het paneel te openen.
+</div>
+
+<!-- Tab-navigatie -->
+<div class="tab-nav" style="margin-top:32px">
+  <button class="tab-btn active" onclick="showTab('widget')">Widget (behandelscherm)</button>
+  <button class="tab-btn" onclick="showTab('admin')">Admin — beheer & resultaten</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- TAB 1: Widget in behandelscherm                                    -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<div class="tab-content active" id="tab-widget">
+
+  <!-- Gesimuleerde app-topbar -->
+  <div class="app-topbar" id="appTopbar">
+    <span class="topbar-back">←</span>
+    <div>
+      <div class="topbar-patient">Müller, Hans-Georg</div>
+      <div class="topbar-meta">08:30 · Kamer 2 · Dr. Bergmann</div>
+    </div>
+    <span class="topbar-type">PZR — Profylaxe</span>
+  </div>
+
+  <!-- Gesimuleerde stap-indicator -->
+  <div class="app-stepbar" id="appStepbar">
+    <div class="step-item s-done"><div class="step-num">✓</div><div class="step-label">Intake</div></div>
+    <div class="step-item s-active"><div class="step-num">2</div><div class="step-label">Behandeling</div></div>
+    <div class="step-item"><div class="step-num">3</div><div class="step-label">Samenvatting</div></div>
+    <div class="step-item"><div class="step-num">4</div><div class="step-label">Toestemming</div></div>
+    <div class="step-item"><div class="step-num">5</div><div class="step-label">Declaratie</div></div>
+  </div>
+
+  <!-- Gesimuleerde app-inhoud -->
+  <div class="app-content" id="appContent">
+    <div class="app-card">
+      <h3>Tandkaart — selecteer behandelde tanden</h3>
+      <div class="tooth-chart-sim" id="toothChart"></div>
+      <div style="display:flex;gap:.5rem;font-size:.72rem;color:var(--gray-5);margin-top:.25rem">
+        <span style="display:flex;align-items:center;gap:.3rem"><span style="width:10px;height:10px;border-radius:2px;background:var(--teal);display:inline-block"></span>PZR</span>
+        <span style="display:flex;align-items:center;gap:.3rem"><span style="width:10px;height:10px;border-radius:2px;background:#3b82f6;display:inline-block"></span>Controle</span>
+      </div>
+    </div>
+    <div class="app-card">
+      <h3>GOZ-codes</h3>
+      <div class="code-item confirmed"><span class="code-badge">1000</span><span class="code-name">Klinische Untersuchung</span><span class="code-check">✓</span></div>
+      <div class="code-item confirmed"><span class="code-badge">1010</span><span class="code-name">Befunderhebung</span><span class="code-check">✓</span></div>
+      <div class="code-item confirmed"><span class="code-badge">1040</span><span class="code-name">Professionelle Zahnreinigung</span><span class="code-check">✓</span></div>
+      <div class="code-item"><span class="code-badge" style="background:var(--gray-5)">2000</span><span class="code-name">Füllungstherapie Klasse I</span><span style="color:var(--gray-5);font-size:.8rem">+ toevoegen</span></div>
+    </div>
+  </div>
+
+  <!-- ── Testpilot toggle ────────────────────────────────────── -->
+  <button id="tp-toggle" onclick="tpToggle()">
+    <span class="tp-dot" id="tpDot"></span>
+    Testpilot
+  </button>
+
+  <!-- ── Testpilot panel ─────────────────────────────────────── -->
+  <div id="tp-panel">
+
+    <!-- Header -->
+    <div class="tp-header">
+      <div class="tp-header-top">
+        <div class="tp-logo">
+          <div class="tp-logo-mark">TP</div>
+          <div class="tp-logo-text">
+            Testpilot
+            <div class="tp-logo-sub">Celereon — begeleide test</div>
+          </div>
+        </div>
+        <button class="tp-close" onclick="tpToggle()">✕</button>
+      </div>
+      <div class="tp-tester">
+        <strong>Lisa Müller</strong>
+        Dein Dental Augsburg · PZR — Profylaxe
+      </div>
+    </div>
+
+    <!-- Voortgangsbalk -->
+    <div class="tp-progress">
+      <div class="tp-pb done" id="pb1"></div>
+      <div class="tp-pb active" id="pb2"></div>
+      <div class="tp-pb" id="pb3"></div>
+      <div class="tp-pb" id="pb4"></div>
+      <div class="tp-pb" id="pb5"></div>
+    </div>
+
+    <!-- Body -->
+    <div class="tp-body" id="tpBody"></div>
+
+  </div><!-- /tp-panel -->
+
+</div><!-- /tab-widget -->
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- TAB 2: Admin-scherm                                                -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<div class="tab-content" id="tab-admin">
+<div class="admin-preview">
+
+  <h2>Admin — Testpilot beheer</h2>
+
+  <!-- Globale schakelaar -->
+  <div class="admin-card">
+    <div class="admin-card-head">
+      <h3>Testpilot instelling</h3>
+    </div>
+    <div class="admin-card-body">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <strong>Testpilot globaal actief</strong>
+          <span>Wanneer uit, ziet niemand de widget — ook niet als hun account het aanstaat.</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" checked onchange="this.closest('.admin-card').querySelector('.toggle-hint').textContent=this.checked?'Widget is zichtbaar voor actieve testers':'Widget is voor iedereen uitgeschakeld'">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="toggle-hint" style="font-size:.78rem;color:var(--gray-5);margin-top:.75rem">Widget is zichtbaar voor actieve testers</p>
+    </div>
+  </div>
+
+  <!-- Testers beheren -->
+  <div class="admin-card">
+    <div class="admin-card-head">
+      <h3>Actieve testers</h3>
+      <span style="font-size:.78rem;color:var(--gray-5)">Zet per behandelaar aan of hij/zij de testpilot ziet</span>
+    </div>
+    <div class="admin-card-body" style="padding:0">
+      <table>
+        <thead>
+          <tr>
+            <th>Naam</th>
+            <th>Praktijk</th>
+            <th>Rol</th>
+            <th>Sessies</th>
+            <th>Testpilot actief</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Lisa Müller</strong></td>
+            <td>Dein Dental Augsburg</td>
+            <td>Behandelaar</td>
+            <td>3 sessies</td>
+            <td>
+              <label class="toggle-switch" style="display:inline-flex">
+                <input type="checkbox" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Tom Bergmann</strong></td>
+            <td>Dein Dental München</td>
+            <td>Behandelaar</td>
+            <td>1 sessie</td>
+            <td>
+              <label class="toggle-switch" style="display:inline-flex">
+                <input type="checkbox" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Sara Klein</strong></td>
+            <td>Dein Dental Berlin</td>
+            <td>Mondhygiënist</td>
+            <td>—</td>
+            <td>
+              <label class="toggle-switch" style="display:inline-flex">
+                <input type="checkbox">
+                <span class="toggle-slider"></span>
+              </label>
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Marc Voigt</strong></td>
+            <td>Dein Dental Hamburg</td>
+            <td>Behandelaar</td>
+            <td>—</td>
+            <td>
+              <label class="toggle-switch" style="display:inline-flex">
+                <input type="checkbox">
+                <span class="toggle-slider"></span>
+              </label>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Resultaten -->
+  <div class="admin-card">
+    <div class="admin-card-head">
+      <h3>Resultaten — alle sessies</h3>
+      <button style="font-size:.78rem;font-weight:600;padding:.35rem .8rem;border:1.5px solid var(--gray-3);border-radius:7px;background:#fff;cursor:pointer;color:var(--gray-7)">↓ Exporteer CSV</button>
+    </div>
+    <div class="admin-card-body">
+
+      <!-- Scores per stap -->
+      <p style="font-size:.78rem;font-weight:700;color:var(--gray-5);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem">Gemiddelde beoordeling per stap (4 sessies)</p>
+      <div class="score-grid">
+        <div class="score-card">
+          <div class="score-label">Intake</div>
+          <div class="score-val">4.2</div>
+          <div class="score-stars">★★★★☆</div>
+          <div class="score-n">4 ×</div>
+        </div>
+        <div class="score-card">
+          <div class="score-label">Tandkaart & codes</div>
+          <div class="score-val">3.8</div>
+          <div class="score-stars">★★★★☆</div>
+          <div class="score-n">4 ×</div>
+        </div>
+        <div class="score-card">
+          <div class="score-label">Samenvatting</div>
+          <div class="score-val">4.5</div>
+          <div class="score-stars">★★★★½</div>
+          <div class="score-n">3 ×</div>
+        </div>
+        <div class="score-card">
+          <div class="score-label">Consent</div>
+          <div class="score-val">4.0</div>
+          <div class="score-stars">★★★★☆</div>
+          <div class="score-n">3 ×</div>
+        </div>
+        <div class="score-card">
+          <div class="score-label">Declaratie</div>
+          <div class="score-val">3.5</div>
+          <div class="score-stars">★★★½☆</div>
+          <div class="score-n">2 ×</div>
+        </div>
+      </div>
+
+      <!-- Balkendiagram problemen -->
+      <p style="font-size:.78rem;font-weight:700;color:var(--gray-5);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem">Problemen gemeld per stap</p>
+      <div style="margin-bottom:1.25rem">
+        <div class="progress-bar-row"><span class="lbl">Intake</span><div class="bar"><div class="fill" style="width:0%"></div></div><span class="val">0</span></div>
+        <div class="progress-bar-row"><span class="lbl">Tandkaart & codes</span><div class="bar"><div class="fill" style="width:50%;background:#f59e0b"></div></div><span class="val">2</span></div>
+        <div class="progress-bar-row"><span class="lbl">Samenvatting</span><div class="bar"><div class="fill" style="width:25%"></div></div><span class="val">1</span></div>
+        <div class="progress-bar-row"><span class="lbl">Consent</span><div class="bar"><div class="fill" style="width:0%"></div></div><span class="val">0</span></div>
+        <div class="progress-bar-row"><span class="lbl">Declaratie</span><div class="bar"><div class="fill" style="width:75%;background:#dc2626"></div></div><span class="val">3</span></div>
+      </div>
+
+      <!-- Recente sessies tabel -->
+      <p style="font-size:.78rem;font-weight:700;color:var(--gray-5);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem">Recente sessies</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Tester</th>
+            <th>Praktijk</th>
+            <th>Behandeltype</th>
+            <th>Datum</th>
+            <th>Totaal</th>
+            <th>Problemen</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Lisa Müller</strong></td>
+            <td>Augsburg</td>
+            <td>PZR</td>
+            <td>28-04-2026 09:12</td>
+            <td><span class="stars-inline">★★★★</span>☆ 4.0</td>
+            <td><span style="color:var(--red);font-weight:700">2</span></td>
+            <td><a href="#" style="color:var(--teal);font-size:.78rem;font-weight:600">Details</a></td>
+          </tr>
+          <tr>
+            <td><strong>Tom Bergmann</strong></td>
+            <td>München</td>
+            <td>Endodontie</td>
+            <td>27-04-2026 14:30</td>
+            <td><span class="stars-inline">★★★★★</span> 5.0</td>
+            <td>0</td>
+            <td><a href="#" style="color:var(--teal);font-size:.78rem;font-weight:600">Details</a></td>
+          </tr>
+          <tr>
+            <td><strong>Lisa Müller</strong></td>
+            <td>Augsburg</td>
+            <td>Vulling</td>
+            <td>27-04-2026 11:05</td>
+            <td><span class="stars-inline">★★★</span>☆☆ 3.0</td>
+            <td><span style="color:var(--red);font-weight:700">3</span></td>
+            <td><a href="#" style="color:var(--teal);font-size:.78rem;font-weight:600">Details</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+</div><!-- /tab-admin -->
+
+<script>
+// ── Tandkaart genereren ─────────────────────────────────────────────
+const selected = [18,17,16,15,14,13,12,11,22,23,24,25,26,27,28,36,37,46,47];
+const selected2 = [21,31,41];
+const chart = document.getElementById('toothChart');
+if (chart) {
+  const teeth = [18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28,
+                  48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38];
+  teeth.forEach(n => {
+    const t = document.createElement('div');
+    t.className = 'tooth' + (selected.includes(n)?' selected':(selected2.includes(n)?' selected2':''));
+    t.textContent = n;
+    chart.appendChild(t);
+  });
+}
+
+// ── Tab-navigatie ───────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  // Panel sluiten als we admin-tab tonen
+  if (name === 'admin') closePanel();
+}
+
+// ── Panel open/close ────────────────────────────────────────────────
+let panelOpen = false;
+function tpToggle() {
+  panelOpen ? closePanel() : openPanel();
+}
+function openPanel() {
+  panelOpen = true;
+  document.getElementById('tp-panel').classList.add('open');
+  document.getElementById('tp-toggle').classList.add('panel-open');
+  document.getElementById('appTopbar').classList.add('panel-open');
+  document.getElementById('appStepbar').classList.add('panel-open');
+  document.getElementById('appContent').classList.add('panel-open');
+  document.getElementById('previewBanner').classList.add('panel-open');
+  renderStep();
+}
+function closePanel() {
+  panelOpen = false;
+  document.getElementById('tp-panel').classList.remove('open');
+  document.getElementById('tp-toggle').classList.remove('panel-open');
+  document.getElementById('appTopbar').classList.remove('panel-open');
+  document.getElementById('appStepbar').classList.remove('panel-open');
+  document.getElementById('appContent').classList.remove('panel-open');
+  document.getElementById('previewBanner').classList.remove('panel-open');
+}
+
+// ── Demo stap-state ─────────────────────────────────────────────────
+const STEPS = [
+  {
+    num:1, key:'intake', title:'Intake & patiëntoverzicht',
+    hint:'Je bekijkt de patiëntgegevens en het dagoverzicht vóór de behandeling.',
+    q1:'Is het duidelijk welke patiëntinformatie hier getoond wordt?',
+    q2:'Mis je informatie die je als behandelaar nodig hebt?',
+  },
+  {
+    num:2, key:'treatment', title:'Tandkaart & GOZ-codes',
+    hint:'Je selecteert tanden en registreert de uitgevoerde behandelingen via GOZ-codes.',
+    q1:'Is de tandkaart eenvoudig en intuïtief te bedienen?',
+    q2:'Zijn de GOZ-codes compleet en herkenbaar voor dit behandeltype?',
+  },
+  {
+    num:3, key:'summary', title:'Behandeloverzicht',
+    hint:'Je controleert de samenvatting van de geregistreerde behandeling.',
+    q1:'Is de samenvatting volledig en begrijpelijk?',
+    q2:'Klopt de weergave van codes, tanden en bedragen?',
+  },
+  {
+    num:4, key:'consent', title:'Toestemming & handtekening',
+    hint:'De patiënt geeft digitaal toestemming en zet een handtekening.',
+    q1:'Is de toestemmingstekst begrijpelijk voor de patiënt?',
+    q2:'Werkt de digitale handtekening prettig op dit apparaat?',
+  },
+  {
+    num:5, key:'billing', title:'Declaratie & export',
+    hint:'Je exporteert de behandeldata richting Charly.',
+    q1:'Is het declaratieoverzicht volledig en correct?',
+    q2:'Weet je als behandelaar wat je nu moet doen in Charly?',
+  },
+];
+const LABELS = ['','Slecht','Matig','Voldoende','Goed','Uitstekend'];
+
+let demoStep = 2;   // beginnen bij stap 2 (tandkaart) — aansluitend op de sim
+let savedSteps = {1: true};  // stap 1 al "gedaan" in de demo
+let ratings = {};
+let demoPhase = 'steps'; // 'steps' | 'final' | 'done'
+
+function renderStep() {
+  if (demoPhase === 'final') { renderFinal(); return; }
+  if (demoPhase === 'done')  { renderDone();  return; }
+
+  updateProgress();
+  const step = STEPS[demoStep - 1];
+  const isDone = !!savedSteps[demoStep];
+
+  document.getElementById('tpBody').innerHTML = `
+    ${isDone ? '<div class="tp-saved">✓ Opgeslagen voor stap '+demoStep+'</div>' : ''}
+    <div class="tp-step-header">
+      <div class="tp-step-num">${step.num}</div>
+      <div class="tp-step-title">${step.title}</div>
+    </div>
+    <p class="tp-step-hint">${step.hint}</p>
+
+    <div class="tp-question">
+      <label class="tp-label">Beoordeling van deze stap</label>
+      <div class="tp-stars" id="stars${demoStep}"></div>
+      <div class="tp-star-lbl" id="starsLbl${demoStep}">
+        ${ratings[demoStep] ? LABELS[ratings[demoStep]] : 'Klik om een beoordeling te geven'}
+      </div>
+    </div>
+
+    <div class="tp-question">
+      <label class="tp-label">${step.q1}</label>
+      <textarea class="tp-ta" rows="2" placeholder="Je observatie…"></textarea>
+    </div>
+
+    <div class="tp-question">
+      <label class="tp-label">${step.q2}</label>
+      <textarea class="tp-ta" rows="2" placeholder="Je observatie…"></textarea>
+    </div>
+
+    <label class="tp-prob">
+      <input type="checkbox">
+      <span class="tp-prob-lbl">Probleem gevonden</span>
+      <span style="color:var(--gray-5)">— iets klopt niet</span>
+    </label>
+
+    <button class="tp-btn tp-btn-teal" onclick="demoSave()">
+      ${demoStep < 5 ? 'Opslaan & volgende stap →' : 'Opslaan & afronden →'}
+    </button>
+    ${demoStep > 1 ? '<button class="tp-btn tp-btn-ghost" onclick="demoPrev()">← Vorige stap</button>' : ''}
+    <p style="font-size:.7rem;color:var(--gray-5);text-align:center;margin-top:.75rem">
+      Stap ${demoStep} van 5 · dit zijn demo-knoppen
+    </p>
+  `;
+  renderStars(demoStep);
+}
+
+function renderStars(s) {
+  const c = document.getElementById('stars' + s);
+  if (!c) return;
+  c.innerHTML = '';
+  const cur = ratings[s] || 0;
+  for (let i = 1; i <= 5; i++) {
+    const b = document.createElement('button');
+    b.className = 'tp-star' + (i <= cur ? ' on' : '');
+    b.textContent = '★';
+    b.onclick = () => {
+      ratings[s] = i;
+      document.getElementById('starsLbl' + s).textContent = LABELS[i];
+      renderStars(s);
+    };
+    c.appendChild(b);
+  }
+}
+
+function updateProgress() {
+  for (let i = 1; i <= 5; i++) {
+    const el = document.getElementById('pb' + i);
+    if (!el) continue;
+    el.className = 'tp-pb' + (savedSteps[i] ? ' done' : (i === demoStep ? ' active' : ''));
+  }
+}
+
+function demoSave() {
+  savedSteps[demoStep] = true;
+  if (demoStep < 5) {
+    demoStep++;
+    renderStep();
+  } else {
+    demoPhase = 'final';
+    renderFinal();
+  }
+  updateProgress();
+}
+
+function demoPrev() {
+  if (demoStep > 1) { demoStep--; renderStep(); }
+}
+
+function renderFinal() {
+  updateProgress();
+  document.getElementById('tpBody').innerHTML = `
+    <div class="tp-final-intro">
+      <strong>Alle stappen beoordeeld!</strong>
+      Geef tot slot een totaalbeoordeling en vertel wat je het meest opviel.
+    </div>
+
+    <div class="tp-question">
+      <label class="tp-label">Totaalbeoordeling van de workflow</label>
+      <div class="tp-stars" id="starsFinal"></div>
+      <div class="tp-star-lbl" id="starsLblFinal">Klik om een beoordeling te geven</div>
+    </div>
+
+    <div class="tp-question">
+      <label class="tp-label">Wat moet absoluut anders?</label>
+      <textarea class="tp-ta" rows="3" placeholder="Wat werkte niet goed of ontbrak?"></textarea>
+    </div>
+
+    <div class="tp-question">
+      <label class="tp-label">Wat werkt goed?</label>
+      <textarea class="tp-ta" rows="3" placeholder="Wat vond je prettig of overzichtelijk?"></textarea>
+    </div>
+
+    <button class="tp-btn tp-btn-green" onclick="demoFinish()">✓ Testpilot afronden</button>
+    <p style="font-size:.7rem;color:var(--gray-5);text-align:center;margin-top:.75rem">dit is een demo-knop</p>
+  `;
+  renderStars('Final');
+}
+
+function renderDone() {
+  document.getElementById('tpBody').innerHTML = `
+    <div class="tp-completed">
+      <div class="tp-completed-icon">✅</div>
+      <h3>Testpilot afgerond</h3>
+      <p>Bedankt voor je feedback!<br>
+      De resultaten zijn opgeslagen en zichtbaar voor Sabine in het admin-scherm.</p>
+      <button class="tp-btn tp-btn-ghost" style="margin-top:1.5rem" onclick="tpToggle()">
+        Sluiten
+      </button>
+    </div>
+  `;
+  const dot = document.getElementById('tpDot');
+  if (dot) { dot.className = 'tp-dot done'; }
+}
+
+function demoFinish() {
+  demoPhase = 'done';
+  for (let i=1;i<=5;i++) { savedSteps[i]=true; }
+  updateProgress();
+  renderDone();
+}
+
+// Panel direct openen voor de preview
+setTimeout(openPanel, 400);
+</script>
+</body>
+</html>

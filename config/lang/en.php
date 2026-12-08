@@ -201,6 +201,16 @@ return [
     'ti_saved'             => 'Item saved.',
     'ti_group'             => 'Group',
     'ti_back_to_type'      => 'Back to treatment type',
+    'ti_button_labels'     => 'Button labels (for segment group)',
+    'ti_button_label_de'   => 'Button label (German)',
+    'ti_button_label_nl'   => 'Button label (Dutch)',
+    'ti_button_label_en'   => 'Button label (English)',
+    'ti_button_label_hint' => 'Short text on the segment button, e.g. "2 surfaces". Empty = item name.',
+    'tt_group_is_segment'      => 'Segment group (radio buttons instead of cards)',
+    'tt_group_segment_labels'  => 'Labels above buttons',
+    'tt_group_seg_label_de'    => 'Group label (German)',
+    'tt_group_seg_label_nl'    => 'Group label (Dutch)',
+    'tt_group_seg_label_en'    => 'Group label (English)',
 
     // General new
     // Countries & languages
@@ -417,6 +427,22 @@ return [
 
     // Per-tooth billing
     'billing_tooth'        => 'Tooth',
+
+    // Insurance type — patients
+    'insurance_type'       => 'Insurance type',
+    'insurance_privat'     => 'Private patient',
+    'insurance_gkv'        => 'GKV patient (statutory)',
+    'insurance_zusatz'     => 'GKV + supplementary insurance',
+    'patient_insurance'    => 'Insurance',
+
+    // Billing system — treatment items (admin)
+    'ti_billing_type'      => 'Billing system',
+    'billing_type_goz'     => 'Private (GOZ)',
+    'billing_type_bema'    => 'GKV (BEMA)',
+    'billing_type_both'    => 'Private and GKV',
+    'ti_bema_code'         => 'BEMA code',
+    'ti_bema_fee'          => 'BEMA fixed fee (€)',
+    'ti_bema_fee_hint'     => 'Fixed GKV amount per KZV contract (no factor)',
 
     // Endodontics — clinical documentation
     'endo_doc_title'       => 'Clinical documentation',

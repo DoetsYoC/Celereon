@@ -362,6 +362,25 @@ function findItemId(goz_code) {
   return it ? it.id : null;
 }
 
+// ── BEMA / GOZ billing helpers ────────────────────────────────────────────────
+function effBillingType(it) {
+  if ((it.billing_type || 'goz') === 'bema') return 'bema';
+  if (it.billing_type === 'both' && APP.insuranceType === 'gkv') return 'bema';
+  return 'goz';
+}
+function codeLabel(it) {
+  if (effBillingType(it) === 'bema') return 'BEMA ' + (it.bema_code || it.goz_code);
+  return 'GOZ ' + it.goz_code;
+}
+function itemFeeBase(it) {
+  return effBillingType(it) === 'bema' ? (it.bema_fee || 0) : (it.fee_base || 0);
+}
+function itemFeeTotal(it, fval, qty) {
+  qty = qty || 1;
+  if (effBillingType(it) === 'bema') return (it.bema_fee || 0) * qty;
+  return (it.fee_base || 0) * fval * qty;
+}
+
 // ── Billing builder ───────────────────────────────────────────────────────────
 function buildBilling() {
   if (isPerToothMode()) { _buildToothBilling(); return; }
@@ -376,16 +395,17 @@ function buildBilling() {
   const rows = confirmed.map(it => {
     const id       = findItemId(it.goz_code);
     const fval     = parseFloat(document.getElementById('ifval_' + id)?.value || it.factor);
-    const feeBase  = it.fee_base || 0;
-    const feeTotal = feeBase > 0 ? feeBase * fval : 0;
+    const feeBase  = itemFeeBase(it);
+    const feeTotal = itemFeeTotal(it, fval, 1);
     grandTotal    += feeTotal;
     const fmtBase  = feeBase  > 0 ? '€ ' + feeBase.toFixed(2).replace('.', ',')  : '—';
     const fmtTotal = feeTotal > 0 ? '€ ' + feeTotal.toFixed(2).replace('.', ',') : '—';
+    const showFactor = effBillingType(it) === 'goz';
     return `<tr>
-      <td><span class="billing-code">GOZ ${escHtml(it.goz_code)}</span></td>
+      <td><span class="billing-code">${escHtml(codeLabel(it))}</span></td>
       <td>${escHtml(it.name)}</td>
       <td style="text-align:center">1</td>
-      <td style="text-align:center"><span class="billing-factor">${fval.toFixed(2)}</span></td>
+      <td style="text-align:center">${showFactor ? `<span class="billing-factor">${fval.toFixed(2)}</span>` : '—'}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums">${fmtBase}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600">${fmtTotal}</td>
     </tr>`;
@@ -410,10 +430,11 @@ function copyBilling() {
   const codeLines = confirmed.map(it => {
     const id       = findItemId(it.goz_code);
     const fval     = parseFloat(document.getElementById('ifval_' + id)?.value || it.factor);
-    const feeBase  = it.fee_base > 0 ? it.fee_base : 0;
-    const feeTotal = feeBase * fval;
+    const feeBase  = itemFeeBase(it);
+    const feeTotal = itemFeeTotal(it, fval, 1);
     grand += feeTotal;
-    return [it.goz_code, it.name, '1', fmt(fval), fmt(feeBase), fmt(feeTotal)].join('\t');
+    const factorCol = effBillingType(it) === 'goz' ? fmt(fval) : '—';
+    return [codeLabel(it), it.name, '1', factorCol, fmt(feeBase), fmt(feeTotal)].join('\t');
   });
 
   const lines = [
@@ -456,13 +477,13 @@ function buildConsentSummary() {
     html += `<p style="color:var(--gray-5);font-size:.85rem">${T.summary_none}</p>`;
   } else {
     html += `<ul style="margin:0 0 .5rem;padding-left:1.25rem;font-size:.87rem;line-height:1.9">`;
-    html += confirmed.map(it => `<li>GOZ ${escHtml(it.goz_code)} — ${escHtml(it.name)}</li>`).join('');
+    html += confirmed.map(it => `<li>${escHtml(codeLabel(it))} — ${escHtml(it.name)}</li>`).join('');
     html += `</ul>`;
     let total = 0;
     confirmed.forEach(it => {
-      const id  = findItemId(it.goz_code);
+      const id   = findItemId(it.goz_code);
       const fval = parseFloat(document.getElementById('ifval_' + id)?.value || it.factor);
-      if (it.fee_base > 0) total += it.fee_base * fval;
+      total += itemFeeTotal(it, fval, 1);
     });
     if (total > 0) {
       html += `<div style="font-size:.84rem;color:var(--gray-7)">
@@ -746,14 +767,17 @@ function collectItemPayload() {
     const mandMot = document.getElementById('imandmottext_' + id);
     const motivation = (mot && mot.value.trim()) || (mandMot && mandMot.value.trim()) || '';
     return {
-      id:       parseInt(id),
-      goz_code: it.goz_code,
-      name:     it.name,
-      status:   it.status,
-      factor:   inp ? parseFloat(inp.value) : it.factor,
-      fmin:     it.fmin,
-      fmax:     it.fmax,
-      fee_base: it.fee_base,
+      id:           parseInt(id),
+      goz_code:     it.goz_code,
+      billing_type: it.billing_type || 'goz',
+      bema_code:    it.bema_code    || null,
+      bema_fee:     it.bema_fee     || 0,
+      name:         it.name,
+      status:       it.status,
+      factor:       inp ? parseFloat(inp.value) : it.factor,
+      fmin:         it.fmin,
+      fmax:         it.fmax,
+      fee_base:     it.fee_base,
       motivation,
     };
   });
@@ -869,6 +893,9 @@ function syncTeethItems() {
         motivation:    '',
         mandMotivation:'',
         goz_code:      it.goz_code,
+        billing_type:  it.billing_type || 'goz',
+        bema_code:     it.bema_code    || null,
+        bema_fee:      it.bema_fee     || 0,
         name:          it.name,
         fmin:          it.fmin,
         fmax:          it.fmax,
@@ -953,26 +980,27 @@ function _buildToothItemCard(tn, it) {
           placeholder="${escHtml(T.mandatorySkipPlaceholder)}">${escHtml(item.mandMotivation)}</textarea>
        </div>` : '';
 
-  const factorHtml = `
-    <div class="factor-panel" id="ifactor_${tn}_${it.id}" style="display:none">
-      <div class="factor-row">
-        <span class="factor-label">${escHtml(T.factorLabel)}:</span>
-        <div class="factor-ctrl">
-          <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},-0.1)">&#x2212;</button>
-          <input type="number" class="fac-val" id="ifval_${tn}_${it.id}"
-                 value="${item.factor.toFixed(2)}" min="${it.fmin}" max="${it.fmax}" step="0.1"
-                 oninput="onToothFactorInput('${tn}',${it.id})">
-          <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},0.1)">+</button>
+  const factorHtml = effBillingType(it) === 'bema'
+    ? `<div id="ifactor_${tn}_${it.id}" style="display:none"></div>`
+    : `<div class="factor-panel" id="ifactor_${tn}_${it.id}" style="display:none">
+        <div class="factor-row">
+          <span class="factor-label">${escHtml(T.factorLabel)}:</span>
+          <div class="factor-ctrl">
+            <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},-0.1)">&#x2212;</button>
+            <input type="number" class="fac-val" id="ifval_${tn}_${it.id}"
+                   value="${item.factor.toFixed(2)}" min="${it.fmin}" max="${it.fmax}" step="0.1"
+                   oninput="onToothFactorInput('${tn}',${it.id})">
+            <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},0.1)">+</button>
+          </div>
+          <span class="fac-range">${it.fmin} &#x2013; ${it.fmax}</span>
+          <span class="fac-high" id="ifhigh_${tn}_${it.id}" style="display:none">&#x25B2; ${escHtml(T.motHint)}</span>
         </div>
-        <span class="fac-range">${it.fmin} &#x2013; ${it.fmax}</span>
-        <span class="fac-high" id="ifhigh_${tn}_${it.id}" style="display:none">&#x25B2; ${escHtml(T.motHint)}</span>
-      </div>
-      <div class="mot-wrap" id="imot_${tn}_${it.id}" style="display:none">
-        <label>⚠ ${escHtml(T.motivationLabel)} *</label>
-        <textarea id="imottext_${tn}_${it.id}" oninput="onToothMotInput('${tn}',${it.id})"
-          placeholder="${escHtml(T.motivationPlaceholder)}">${escHtml(item.motivation)}</textarea>
-      </div>
-    </div>`;
+        <div class="mot-wrap" id="imot_${tn}_${it.id}" style="display:none">
+          <label>⚠ ${escHtml(T.motivationLabel)} *</label>
+          <textarea id="imottext_${tn}_${it.id}" oninput="onToothMotInput('${tn}',${it.id})"
+            placeholder="${escHtml(T.motivationPlaceholder)}">${escHtml(item.motivation)}</textarea>
+        </div>
+      </div>`;
 
   const suggHtml = it.suggestion
     ? `<div class="item-suggestion">${escHtml(it.suggestion)}</div>` : '';
@@ -981,7 +1009,7 @@ function _buildToothItemCard(tn, it) {
 
   return `<div class="item-card" id="icard_${tn}_${it.id}">
     <div class="item-top">
-      <span class="item-badge" id="ibadge_${tn}_${it.id}">GOZ ${escHtml(it.goz_code)}</span>
+      <span class="item-badge" id="ibadge_${tn}_${it.id}">${escHtml(codeLabel(it))}</span>
       <div class="item-info">
         <div class="item-name">${escHtml(it.name)} ${mandTag}</div>
         ${suggHtml}
@@ -1006,30 +1034,33 @@ function _buildToothSegmentGroup(tn, gdata) {
     const tdata = state.teethItems[tn];
     const item  = tdata?.items[it.id];
     if (!item) return '';
+    const facPanel = effBillingType(it) === 'bema'
+      ? `<div id="ifactor_${tn}_${it.id}" style="display:none"></div>`
+      : `<div class="factor-panel" id="ifactor_${tn}_${it.id}" style="display:none">
+          <div style="padding:.85rem 1.25rem 0">
+            <div class="factor-row">
+              <span class="factor-label">${escHtml(T.factorLabel)}:</span>
+              <div class="factor-ctrl">
+                <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},-0.1)">&#x2212;</button>
+                <input type="number" class="fac-val" id="ifval_${tn}_${it.id}"
+                       value="${item.factor.toFixed(2)}" min="${it.fmin}" max="${it.fmax}" step="0.1"
+                       oninput="onToothFactorInput('${tn}',${it.id})">
+                <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},0.1)">+</button>
+              </div>
+              <span class="fac-range">${it.fmin} &#x2013; ${it.fmax}</span>
+              <span class="fac-high" id="ifhigh_${tn}_${it.id}" style="display:none">&#x25B2; ${escHtml(T.motHint)}</span>
+            </div>
+            <div class="mot-wrap" id="imot_${tn}_${it.id}" style="display:none">
+              <label>&#x26A0; ${escHtml(T.motivationLabel)} *</label>
+              <textarea id="imottext_${tn}_${it.id}" oninput="onToothMotInput('${tn}',${it.id})"
+                placeholder="${escHtml(T.motivationPlaceholder)}">${escHtml(item.motivation)}</textarea>
+            </div>
+          </div>
+        </div>`;
     return `<div id="icard_${tn}_${it.id}" style="display:none"></div>
       <span id="ibadge_${tn}_${it.id}" style="display:none"></span>
       <div id="iactions_${tn}_${it.id}" style="display:none"></div>
-      <div class="factor-panel" id="ifactor_${tn}_${it.id}" style="display:none">
-        <div style="padding:.85rem 1.25rem 0">
-          <div class="factor-row">
-            <span class="factor-label">${escHtml(T.factorLabel)}:</span>
-            <div class="factor-ctrl">
-              <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},-0.1)">&#x2212;</button>
-              <input type="number" class="fac-val" id="ifval_${tn}_${it.id}"
-                     value="${item.factor.toFixed(2)}" min="${it.fmin}" max="${it.fmax}" step="0.1"
-                     oninput="onToothFactorInput('${tn}',${it.id})">
-              <button class="fac-btn" onclick="adjToothFactor('${tn}',${it.id},0.1)">+</button>
-            </div>
-            <span class="fac-range">${it.fmin} &#x2013; ${it.fmax}</span>
-            <span class="fac-high" id="ifhigh_${tn}_${it.id}" style="display:none">&#x25B2; ${escHtml(T.motHint)}</span>
-          </div>
-          <div class="mot-wrap" id="imot_${tn}_${it.id}" style="display:none">
-            <label>&#x26A0; ${escHtml(T.motivationLabel)} *</label>
-            <textarea id="imottext_${tn}_${it.id}" oninput="onToothMotInput('${tn}',${it.id})"
-              placeholder="${escHtml(T.motivationPlaceholder)}">${escHtml(item.motivation)}</textarea>
-          </div>
-        </div>
-      </div>`;
+      ${facPanel}`;
   }).join('');
 
   return `<div class="segment-row">
@@ -1097,10 +1128,16 @@ function segToothClick(tn, id) {
   const tdata = state.teethItems[tn];
   if (!tdata) return;
   const it = tdata.items[id];
-  if (!it || it.status === 'blocked') return;
+  if (!it) return;
   if (it.status === 'confirmed') {
     toothItemUndo(tn, id);
   } else {
+    // Als dit item geblokkeerd is: eerst de blokkerende items ongedaan maken
+    if (it.status === 'blocked') {
+      [...(tdata.blockedBy[id] || [])].forEach(bid => {
+        if (tdata.items[bid]?.status === 'confirmed') toothItemUndo(tn, bid);
+      });
+    }
     toothItemConfirm(tn, id);
   }
 }
@@ -1320,6 +1357,9 @@ function _collectTeethPayload() {
       return {
         id:           it.id,
         goz_code:     it.goz_code,
+        billing_type: item.billing_type || 'goz',
+        bema_code:    item.bema_code    || null,
+        bema_fee:     item.bema_fee     || 0,
         name:         it.name,
         status:       item.status,
         factor:       inp ? parseFloat(inp.value) : item.factor,
@@ -1345,17 +1385,19 @@ function _buildToothSummary() {
   if (globalConfirmed.length > 0) {
     let globalHtml = '';
     globalConfirmed.forEach(it => {
-      const id   = findItemId(it.goz_code);
-      const inp  = document.getElementById('ifval_' + id);
-      const fval = parseFloat(inp ? inp.value : it.factor);
-      const feeTotal = it.fee_base > 0 ? it.fee_base * fval : 0;
-      grandTotal += feeTotal;
-      const feeHtml = feeTotal > 0
+      const id       = findItemId(it.goz_code);
+      const inp      = document.getElementById('ifval_' + id);
+      const fval     = parseFloat(inp ? inp.value : it.factor);
+      const feeTotal = itemFeeTotal(it, fval, 1);
+      grandTotal    += feeTotal;
+      const feeHtml  = feeTotal > 0
         ? `<span class="si-fee">&#x20AC; ${feeTotal.toFixed(2).replace('.', ',')}</span>` : '';
+      const facHtml  = effBillingType(it) === 'goz'
+        ? `<span class="si-factor">&#x00D7; ${fval.toFixed(2)}</span>` : '';
       globalHtml += `<div class="summary-item">
-        <span class="si-code">GOZ ${escHtml(it.goz_code)}</span>
+        <span class="si-code">${escHtml(codeLabel(it))}</span>
         <span class="si-name">${escHtml(it.name)}</span>
-        <span class="si-factor">&#x00D7; ${fval.toFixed(2)}</span>
+        ${facHtml}
         ${feeHtml}
       </div>`;
     });
@@ -1372,19 +1414,21 @@ function _buildToothSummary() {
     const canalCount = (state.toothMeta[tn] && state.toothMeta[tn].canal_count) || 1;
     let toothHtml = '';
     confirmed.forEach(it => {
-      const item = tdata.items[it.id];
-      const inp  = document.getElementById('ifval_' + tn + '_' + it.id);
-      const fval = parseFloat(inp ? inp.value : item.factor);
-      const qty  = it.is_per_canal ? canalCount : 1;
-      const feeTotal = it.fee_base > 0 ? it.fee_base * qty * fval : 0;
-      grandTotal += feeTotal;
-      const feeHtml = feeTotal > 0
+      const item     = tdata.items[it.id];
+      const inp      = document.getElementById('ifval_' + tn + '_' + it.id);
+      const fval     = parseFloat(inp ? inp.value : item.factor);
+      const qty      = it.is_per_canal ? canalCount : 1;
+      const feeTotal = itemFeeTotal(item, fval, qty);
+      grandTotal    += feeTotal;
+      const feeHtml  = feeTotal > 0
         ? `<span class="si-fee">&#x20AC; ${feeTotal.toFixed(2).replace('.', ',')}</span>` : '';
-      const qtyHtml = qty > 1 ? ` <span style="font-size:.75rem;color:var(--gray-5)">&#xD7;${qty}</span>` : '';
+      const qtyHtml  = qty > 1 ? ` <span style="font-size:.75rem;color:var(--gray-5)">&#xD7;${qty}</span>` : '';
+      const facHtml  = effBillingType(item) === 'goz'
+        ? `<span class="si-factor">&#x00D7; ${fval.toFixed(2)}</span>` : '';
       toothHtml += `<div class="summary-item">
-        <span class="si-code">GOZ ${escHtml(it.goz_code)}</span>
+        <span class="si-code">${escHtml(codeLabel(item))}</span>
         <span class="si-name">${escHtml(it.name)}${qtyHtml}</span>
-        <span class="si-factor">&#x00D7; ${fval.toFixed(2)}</span>
+        ${facHtml}
         ${feeHtml}
       </div>`;
     });
@@ -1433,20 +1477,21 @@ function _buildToothBilling() {
   // Global rows (bill_per_tooth=false) — tooth column shows "—"
   Object.values(state.items).filter(it => it.status === 'confirmed').forEach(it => {
     hasAny = true;
-    const id       = findItemId(it.goz_code);
-    const inp      = document.getElementById('ifval_' + id);
-    const fval     = parseFloat(inp ? inp.value : it.factor);
-    const feeBase  = it.fee_base || 0;
-    const feeTotal = feeBase > 0 ? feeBase * fval : 0;
-    grandTotal    += feeTotal;
-    const fmtBase  = feeBase  > 0 ? '&#x20AC; ' + feeBase.toFixed(2).replace('.', ',')  : '&#x2014;';
-    const fmtTotal = feeTotal > 0 ? '&#x20AC; ' + feeTotal.toFixed(2).replace('.', ',') : '&#x2014;';
+    const id         = findItemId(it.goz_code);
+    const inp        = document.getElementById('ifval_' + id);
+    const fval       = parseFloat(inp ? inp.value : it.factor);
+    const feeBase    = itemFeeBase(it);
+    const feeTotal   = itemFeeTotal(it, fval, 1);
+    grandTotal      += feeTotal;
+    const fmtBase    = feeBase  > 0 ? '&#x20AC; ' + feeBase.toFixed(2).replace('.', ',')  : '&#x2014;';
+    const fmtTotal   = feeTotal > 0 ? '&#x20AC; ' + feeTotal.toFixed(2).replace('.', ',') : '&#x2014;';
+    const showFactor = effBillingType(it) === 'goz';
     rows += `<tr>
       <td style="color:var(--gray-5)">&#x2014;</td>
-      <td><span class="billing-code">GOZ ${escHtml(it.goz_code)}</span></td>
+      <td><span class="billing-code">${escHtml(codeLabel(it))}</span></td>
       <td>${escHtml(it.name)}</td>
       <td style="text-align:center">1</td>
-      <td style="text-align:center"><span class="billing-factor">${fval.toFixed(2)}</span></td>
+      <td style="text-align:center">${showFactor ? `<span class="billing-factor">${fval.toFixed(2)}</span>` : '&#x2014;'}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums">${fmtBase}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600">${fmtTotal}</td>
     </tr>`;
@@ -1463,20 +1508,21 @@ function _buildToothBilling() {
       const item = tdata.items[it.id];
       if (!item || item.status !== 'confirmed') return;
       hasAny = true;
-      const inp      = document.getElementById('ifval_' + tn + '_' + it.id);
-      const fval     = parseFloat(inp ? inp.value : item.factor);
-      const qty      = it.is_per_canal ? canalCount : 1;
-      const feeBase  = it.fee_base || 0;
-      const feeTotal = feeBase > 0 ? feeBase * qty * fval : 0;
-      grandTotal    += feeTotal;
-      const fmtBase  = feeBase  > 0 ? '&#x20AC; ' + feeBase.toFixed(2).replace('.', ',')  : '&#x2014;';
-      const fmtTotal = feeTotal > 0 ? '&#x20AC; ' + feeTotal.toFixed(2).replace('.', ',') : '&#x2014;';
+      const inp        = document.getElementById('ifval_' + tn + '_' + it.id);
+      const fval       = parseFloat(inp ? inp.value : item.factor);
+      const qty        = it.is_per_canal ? canalCount : 1;
+      const feeBase    = itemFeeBase(item);
+      const feeTotal   = itemFeeTotal(item, fval, qty);
+      grandTotal      += feeTotal;
+      const fmtBase    = feeBase  > 0 ? '&#x20AC; ' + feeBase.toFixed(2).replace('.', ',')  : '&#x2014;';
+      const fmtTotal   = feeTotal > 0 ? '&#x20AC; ' + feeTotal.toFixed(2).replace('.', ',') : '&#x2014;';
+      const showFactor = effBillingType(item) === 'goz';
       rows += `<tr>
         <td><span class="billing-code">${escHtml(tn)}</span></td>
-        <td><span class="billing-code">GOZ ${escHtml(it.goz_code)}</span></td>
-        <td>${escHtml(it.name)}</td>
+        <td><span class="billing-code">${escHtml(codeLabel(item))}</span></td>
+        <td>${escHtml(item.name)}</td>
         <td style="text-align:center">${qty}</td>
-        <td style="text-align:center"><span class="billing-factor">${fval.toFixed(2)}</span></td>
+        <td style="text-align:center">${showFactor ? `<span class="billing-factor">${fval.toFixed(2)}</span>` : '&#x2014;'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${fmtBase}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600">${fmtTotal}</td>
       </tr>`;
@@ -1502,13 +1548,14 @@ function _copyToothBilling() {
   const codeLines = [];
   // Global rows — tooth column = "—"
   Object.values(state.items).filter(it => it.status === 'confirmed').forEach(it => {
-    const id       = findItemId(it.goz_code);
-    const inp      = document.getElementById('ifval_' + id);
-    const fval     = parseFloat(inp ? inp.value : it.factor);
-    const feeBase  = it.fee_base > 0 ? it.fee_base : 0;
-    const feeTotal = feeBase * fval;
-    grand         += feeTotal;
-    codeLines.push(['—', it.goz_code, it.name, '1', fmt(fval), fmt(feeBase), fmt(feeTotal)].join('\t'));
+    const id         = findItemId(it.goz_code);
+    const inp        = document.getElementById('ifval_' + id);
+    const fval       = parseFloat(inp ? inp.value : it.factor);
+    const feeBase    = itemFeeBase(it);
+    const feeTotal   = itemFeeTotal(it, fval, 1);
+    grand           += feeTotal;
+    const factorCol  = effBillingType(it) === 'goz' ? fmt(fval) : '—';
+    codeLines.push(['—', codeLabel(it), it.name, '1', factorCol, fmt(feeBase), fmt(feeTotal)].join('\t'));
   });
   // Per-tooth rows
   const toothItems = getToothItems();
@@ -1518,15 +1565,16 @@ function _copyToothBilling() {
     if (!tdata) return;
     const canalCount = (state.toothMeta[tn] && state.toothMeta[tn].canal_count) || 1;
     toothItems.forEach(it => {
-      const item = tdata.items[it.id];
+      const item      = tdata.items[it.id];
       if (!item || item.status !== 'confirmed') return;
-      const inp      = document.getElementById('ifval_' + tn + '_' + it.id);
-      const fval     = parseFloat(inp ? inp.value : item.factor);
-      const qty      = it.is_per_canal ? canalCount : 1;
-      const feeBase  = it.fee_base > 0 ? it.fee_base : 0;
-      const feeTotal = feeBase * qty * fval;
-      grand         += feeTotal;
-      codeLines.push([tn, it.goz_code, it.name, String(qty), fmt(fval), fmt(feeBase), fmt(feeTotal)].join('\t'));
+      const inp       = document.getElementById('ifval_' + tn + '_' + it.id);
+      const fval      = parseFloat(inp ? inp.value : item.factor);
+      const qty       = it.is_per_canal ? canalCount : 1;
+      const feeBase   = itemFeeBase(item);
+      const feeTotal  = itemFeeTotal(item, fval, qty);
+      grand          += feeTotal;
+      const factorCol = effBillingType(item) === 'goz' ? fmt(fval) : '—';
+      codeLines.push([tn, codeLabel(item), item.name, String(qty), factorCol, fmt(feeBase), fmt(feeTotal)].join('\t'));
     });
   });
   if (codeLines.length === 0) return;

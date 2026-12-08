@@ -32,6 +32,7 @@ $stmt = $db->prepare("
     SELECT a.*,
            CONCAT(p.first_name, ' ', p.last_name) AS patient_name,
            p.birth_date,
+           p.insurance_type,
            tt.name_{$lang} AS type_name
     FROM appointments a
     JOIN patients p ON p.id = a.patient_id
@@ -150,6 +151,10 @@ main { max-width: 760px; margin: 2rem auto; padding: 0 1.5rem; }
 .appt-patient { font-size: 1.05rem; font-weight: 700; margin-bottom: .2rem; }
 .appt-meta { font-size: .85rem; color: var(--gray-5); }
 .appt-type { display: inline-block; background: var(--teal-l); color: var(--teal); font-size: .78rem; font-weight: 700; padding: .2rem .55rem; border-radius: 99px; margin-top: .35rem; }
+.appt-ins { display: inline-block; font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 99px; margin-top: .35rem; margin-left: .35rem; }
+.appt-ins.ins-privat { background: #f1f5f9; color: #475569; }
+.appt-ins.ins-gkv    { background: #e0f2fe; color: #0369a1; }
+.appt-ins.ins-zusatz { background: #ede9fe; color: #6d28d9; }
 .appt-status { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 99px; margin-left: .5rem; }
 .appt-status.s-planned     { background: #eff6ff; color: #1d4ed8; }
 .appt-status.s-in-progress { background: #d1fae5; color: #065f46; }
@@ -258,9 +263,14 @@ main { max-width: 760px; margin: 2rem auto; padding: 0 1.5rem; }
             <?php if ($age !== null): ?><?= $age ?> <?= __('years_label') ?> &nbsp;·&nbsp; <?php endif ?>
             <?= $a['duration_min'] ?> <?= __('duration_min_label') ?>
           </div>
+          <?php
+            $ins = $a['insurance_type'] ?? 'privat';
+            $insLabels = ['privat' => __('insurance_privat'), 'gkv' => __('insurance_gkv'), 'zusatz' => __('insurance_zusatz')];
+          ?>
           <?php if ($a['type_name']): ?>
             <span class="appt-type"><?= htmlspecialchars($a['type_name']) ?></span>
           <?php endif ?>
+          <span class="appt-ins ins-<?= $ins ?>"><?= htmlspecialchars($insLabels[$ins] ?? $ins) ?></span>
         </div>
         <a href="/easydent/behandeling.php?appointment_id=<?= $a['id'] ?>" class="<?= $btnClass ?>">
           <?= $btnLabel ?>
